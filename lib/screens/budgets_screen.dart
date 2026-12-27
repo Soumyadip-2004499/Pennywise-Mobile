@@ -28,10 +28,15 @@ class BudgetsScreen extends StatelessWidget {
         .where((u) => u.budget.categoryId != null && u.budget.categoryId!.isNotEmpty)
         .toList();
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 108),
-      physics: const BouncingScrollPhysics(),
-      children: [
+    return RefreshIndicator(
+      color: PennyColors.emerald,
+      onRefresh: () => state.forceSyncToSupabase().then((_) {}),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 108),
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -237,14 +242,13 @@ class BudgetsScreen extends StatelessWidget {
             );
           }),
       ],
+      ),
     );
   }
 
   void _openBudgetModal(BuildContext context, BudgetModel? editing) {
-    showModalBottomSheet<void>(
+    showPennySmoothSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
       builder: (_) => _BudgetFormSheet(editingBudget: editing),
     );
   }

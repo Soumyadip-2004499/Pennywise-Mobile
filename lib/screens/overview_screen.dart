@@ -11,12 +11,14 @@ import '../widgets/charts_widgets.dart';
 class OverviewScreen extends StatelessWidget {
   final VoidCallback onOpenTransactions;
   final VoidCallback onOpenBudgets;
+  final VoidCallback onOpenAnalytics;
   final void Function(TransactionModel tx) onEditTransaction;
 
   const OverviewScreen({
     super.key,
     required this.onOpenTransactions,
     required this.onOpenBudgets,
+    required this.onOpenAnalytics,
     required this.onEditTransaction,
   });
 
@@ -39,10 +41,15 @@ class OverviewScreen extends StatelessWidget {
     final sym = state.settings.currencySymbol;
     final code = state.settings.currency;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 108),
-      physics: const BouncingScrollPhysics(),
-      children: [
+    return RefreshIndicator(
+      color: PennyColors.emerald,
+      onRefresh: () => state.forceSyncToSupabase().then((_) {}),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 108),
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        children: [
         // 1. Personalized Greeting Card
         LiquidGlassCard(
           padding: const EdgeInsets.all(16),
@@ -167,6 +174,7 @@ class OverviewScreen extends StatelessWidget {
               badgeText: _pctText(summary.incomeChangePercentage),
               badgeGood: summary.incomeChangePercentage >= 0,
               footerLabel: 'vs prior',
+              onTap: onOpenTransactions,
             ),
             _KpiCard(
               title: 'TOTAL EXPENSES',
@@ -178,6 +186,7 @@ class OverviewScreen extends StatelessWidget {
               badgeText: _pctText(summary.expenseChangePercentage),
               badgeGood: summary.expenseChangePercentage <= 0,
               footerLabel: 'vs prior',
+              onTap: onOpenTransactions,
             ),
             _KpiCard(
               title: 'AVAILABLE BALANCE',
@@ -190,6 +199,7 @@ class OverviewScreen extends StatelessWidget {
               badgeNeutral: true,
               footerLabel: 'Cumulative',
               negativeHighlight: summary.availableBalance < 0,
+              onTap: onOpenAnalytics,
             ),
             _KpiCard(
               title: 'PERIOD SAVINGS',
@@ -202,6 +212,7 @@ class OverviewScreen extends StatelessWidget {
               badgeGood: summary.savingsRate >= 20,
               footerLabel: summary.periodSavings >= 0 ? 'Retained' : 'Deficit',
               negativeHighlight: summary.periodSavings < 0,
+              onTap: onOpenAnalytics,
             ),
           ],
         ),
@@ -262,6 +273,7 @@ class OverviewScreen extends StatelessWidget {
                 child: LiquidGlassCard(
                   padding: const EdgeInsets.all(14),
                   borderColor: color.withValues(alpha: 0.30),
+                  onTap: () => _openInsightSheet(context, ins, color),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -606,6 +618,94 @@ class OverviewScreen extends StatelessWidget {
           ),
         ),
       ],
+      ),
+    );
+  }
+
+  void _openInsightSheet(
+    BuildContext context,
+    SmartInsight ins,
+    Color color,
+  ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    showPennySmoothSheet<void>(
+      context: context,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(14),
+        child: LiquidGlassCard(
+          enableBlur: true,
+          borderRadius: BorderRadius.circular(28),
+          padding: const EdgeInsets.all(20),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(iconDataForName(ins.icon), color: color, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        ins.title,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                          color: isDark ? Colors.white : PennyColors.lightText,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  ins.message,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    height: 1.45,
+                    color: isDark ? const Color(0xFFE2E8F0) : const Color(0xFF334155),
+                  ),
+                ),
+                if (ins.recommendation != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: PennyColors.emerald.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: PennyColors.emerald.withValues(alpha: 0.30),
+                      ),
+                    ),
+                    child: Text(
+                      'Tip: ${ins.recommendation}',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: PennyColors.emerald,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -641,6 +741,7 @@ class _KpiCard extends StatelessWidget {
   final bool badgeNeutral;
   final String footerLabel;
   final bool negativeHighlight;
+  final VoidCallback? onTap;
 
   const _KpiCard({
     required this.title,
@@ -654,6 +755,7 @@ class _KpiCard extends StatelessWidget {
     this.badgeNeutral = false,
     required this.footerLabel,
     this.negativeHighlight = false,
+    this.onTap,
   });
 
   @override
@@ -665,6 +767,7 @@ class _KpiCard extends StatelessWidget {
 
     return LiquidGlassCard(
       padding: const EdgeInsets.all(14),
+      onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,

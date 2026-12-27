@@ -304,10 +304,19 @@ class _AuthScreenState extends State<AuthScreen> {
                             : Colors.white.withValues(alpha: 0.90),
                       ),
                     ),
-                    child: Icon(
-                      isDark ? Icons.wb_sunny_rounded : Icons.nightlight_round,
-                      size: 20,
-                      color: isDark ? PennyColors.amber : PennyColors.indigo,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 380),
+                      switchInCurve: kPennySpringCurve,
+                      transitionBuilder: (child, anim) => RotationTransition(
+                        turns: Tween<double>(begin: 0.75, end: 1.0).animate(anim),
+                        child: ScaleTransition(scale: anim, child: child),
+                      ),
+                      child: Icon(
+                        isDark ? Icons.wb_sunny_rounded : Icons.nightlight_round,
+                        key: ValueKey(isDark),
+                        size: 20,
+                        color: isDark ? PennyColors.amber : PennyColors.indigo,
+                      ),
                     ),
                   ),
                 ),
@@ -411,6 +420,7 @@ class _AuthScreenState extends State<AuthScreen> {
     return LiquidGlassCard(
       padding: const EdgeInsets.all(22),
       borderRadius: BorderRadius.circular(28),
+      enableBlur: true,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

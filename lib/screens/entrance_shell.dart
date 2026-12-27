@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui';
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../state/app_state.dart';
@@ -31,10 +33,13 @@ class _EntranceShellState extends State<EntranceShell>
   bool _toastIsError = false;
   int _toastNonce = 0;
 
-  // Theme ripple state
-  Offset? _rippleOrigin;
-  bool _rippleTargetDark = false;
-  int _rippleNonce = 0;
+  // Single-circle theme transition state
+  final _themeBoundaryKey = GlobalKey();
+  Offset? _themeOrigin;
+  bool _themeTargetDark = false;
+  int _themeNonce = 0;
+  ui.Image? _outgoingThemeSnapshot;
+  bool _isThemeTransitioning = false;
 
   @override
   void initState() {
@@ -112,8 +117,51 @@ class _EntranceShellState extends State<EntranceShell>
     });
   }
 
+  void _disposeThemeSnapshot() {
+    _outgoingThemeSnapshot?.dispose();
+    _outgoingThemeSnapshot = null;
+  }
+
+  Future<void> _handleRadialThemeTransition(
+    Offset? origin,
+    bool nextDark,
+    VoidCallback applyTheme,
+  ) async {
+    if (_isThemeTransitioning) return;
+    _isThemeTransitioning = true;
+
+    ui.Image? captured;
+    try {
+      final boundary = _themeBoundaryKey.currentContext?.findRenderObject()
+          as RenderRepaintBoundary?;
+      if (boundary != null && !boundary.debugNeedsPaint && mounted) {
+        final dpr = math.min(MediaQuery.devicePixelRatioOf(context), 1.75);
+        captured = await boundary.toImage(pixelRatio: dpr);
+      }
+    } catch (_) {
+      captured = null;
+    }
+
+    if (!mounted) {
+      captured?.dispose();
+      _isThemeTransitioning = false;
+      return;
+    }
+
+    _disposeThemeSnapshot();
+    final size = MediaQuery.sizeOf(context);
+    setState(() {
+      _outgoingThemeSnapshot = captured;
+      _themeOrigin = origin ?? Offset(size.width / 2, size.height / 2);
+      _themeTargetDark = nextDark;
+      _themeNonce++;
+    });
+    applyTheme();
+  }
+
   @override
   void dispose() {
+    _disposeThemeSnapshot();
     _loadCtrl.dispose();
     _portalCtrl.dispose();
     super.dispose();
@@ -125,13 +173,7 @@ class _EntranceShellState extends State<EntranceShell>
 
     // Attach callbacks once available
     state.onToast = _showToast;
-    state.onThemeRippleTrigger = (origin, targetDark) {
-      setState(() {
-        _rippleOrigin = origin;
-        _rippleTargetDark = targetDark;
-        _rippleNonce++;
-      });
-    };
+    state.onThemeRadialTransition = _handleRadialThemeTransition;
 
     if (!state.isInitialized) {
       return const Scaffold(
@@ -169,11 +211,22 @@ class _EntranceShellState extends State<EntranceShell>
     return Stack(
       fit: StackFit.expand,
       children: [
-        bodyContent,
-        ThemeRippleRingOverlay(
-          origin: _rippleOrigin,
-          targetDark: _rippleTargetDark,
-          triggerCount: _rippleNonce,
+        RepaintBoundary(
+          key: _themeBoundaryKey,
+          child: bodyContent,
+        ),
+        ThemeRadialPortalOverlay(
+          origin: _themeOrigin,
+          targetDark: _themeTargetDark,
+          triggerCount: _themeNonce,
+          outgoingSnapshot: _outgoingThemeSnapshot,
+          onTransitionComplete: () {
+            if (!mounted) return;
+            setState(() {
+              _disposeThemeSnapshot();
+              _isThemeTransitioning = false;
+            });
+          },
         ),
         if (_toastText != null)
           Positioned(
@@ -185,7 +238,7 @@ class _EntranceShellState extends State<EntranceShell>
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(18),
                   child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                    filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                       decoration: BoxDecoration(
@@ -265,14 +318,16 @@ class _EntranceShellState extends State<EntranceShell>
                   Positioned(
                     top: size.height * 0.12,
                     left: size.width * 0.1,
-                    child: ImageFiltered(
-                      imageFilter: ImageFilter.blur(sigmaX: 85, sigmaY: 85),
-                      child: Container(
-                        width: 280,
-                        height: 280,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: PennyColors.emerald.withValues(alpha: 0.18),
+                    child: Container(
+                      width: 280,
+                      height: 280,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          colors: [
+                            PennyColors.emerald.withValues(alpha: 0.20),
+                            PennyColors.emerald.withValues(alpha: 0.0),
+                          ],
                         ),
                       ),
                     ),
@@ -280,14 +335,16 @@ class _EntranceShellState extends State<EntranceShell>
                   Positioned(
                     bottom: -60,
                     right: -60,
-                    child: ImageFiltered(
-                      imageFilter: ImageFilter.blur(sigmaX: 90, sigmaY: 90),
-                      child: Container(
-                        width: 260,
-                        height: 260,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: PennyColors.teal.withValues(alpha: 0.14),
+                    child: Container(
+                      width: 260,
+                      height: 260,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          colors: [
+                            PennyColors.teal.withValues(alpha: 0.16),
+                            PennyColors.teal.withValues(alpha: 0.0),
+                          ],
                         ),
                       ),
                     ),

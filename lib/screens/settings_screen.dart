@@ -575,24 +575,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     label: 'Light',
                     icon: Icons.wb_sunny_rounded,
                     selected: state.settings.theme == ThemePreference.light,
-                    onTap: () => state.updateSettings(
-                        state.settings.copyWith(theme: ThemePreference.light)),
+                    onTapOrigin: (origin) => state.setThemePreference(
+                      ThemePreference.light,
+                      context,
+                      tapOrigin: origin,
+                    ),
                   ),
                   const SizedBox(width: 10),
                   _ThemeOpt(
                     label: 'Dark',
                     icon: Icons.nightlight_round,
                     selected: state.settings.theme == ThemePreference.dark,
-                    onTap: () => state.updateSettings(
-                        state.settings.copyWith(theme: ThemePreference.dark)),
+                    onTapOrigin: (origin) => state.setThemePreference(
+                      ThemePreference.dark,
+                      context,
+                      tapOrigin: origin,
+                    ),
                   ),
                   const SizedBox(width: 10),
                   _ThemeOpt(
                     label: 'System',
                     icon: Icons.phonelink_setup_rounded,
                     selected: state.settings.theme == ThemePreference.system,
-                    onTap: () => state.updateSettings(
-                        state.settings.copyWith(theme: ThemePreference.system)),
+                    onTapOrigin: (origin) => state.setThemePreference(
+                      ThemePreference.system,
+                      context,
+                      tapOrigin: origin,
+                    ),
                   ),
                 ],
               ),
@@ -721,52 +730,66 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 }
 
-class _ThemeOpt extends StatelessWidget {
+class _ThemeOpt extends StatefulWidget {
   final String label;
   final IconData icon;
   final bool selected;
-  final VoidCallback onTap;
+  final void Function(Offset? origin) onTapOrigin;
 
   const _ThemeOpt({
     required this.label,
     required this.icon,
     required this.selected,
-    required this.onTap,
+    required this.onTapOrigin,
   });
+
+  @override
+  State<_ThemeOpt> createState() => _ThemeOptState();
+}
+
+class _ThemeOptState extends State<_ThemeOpt> {
+  final _key = GlobalKey();
 
   @override
   Widget build(BuildContext context) {
     return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
+      child: BouncyTapWrapper(
+        onTap: () {
+          final box = _key.currentContext?.findRenderObject() as RenderBox?;
+          final origin = box?.localToGlobal(box.size.center(Offset.zero));
+          widget.onTapOrigin(origin);
+        },
+        child: AnimatedContainer(
+          key: _key,
+          duration: const Duration(milliseconds: 280),
+          curve: kPennySpringCurve,
           padding: const EdgeInsets.symmetric(vertical: 14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            color: selected
+            color: widget.selected
                 ? PennyColors.emerald.withValues(alpha: 0.14)
                 : Colors.grey.withValues(alpha: 0.08),
             border: Border.all(
-              color: selected
+              color: widget.selected
                   ? PennyColors.emerald
                   : Colors.grey.withValues(alpha: 0.25),
-              width: selected ? 1.5 : 1,
+              width: widget.selected ? 1.5 : 1,
             ),
           ),
           child: Column(
             children: [
               Icon(
-                icon,
+                widget.icon,
                 size: 20,
-                color: selected ? PennyColors.emerald : PennyColors.slateMuted,
+                color: widget.selected ? PennyColors.emerald : PennyColors.slateMuted,
               ),
               const SizedBox(height: 6),
               Text(
-                label,
+                widget.label,
                 style: TextStyle(
                   fontSize: 12,
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                  color: selected ? PennyColors.emerald : null,
+                  fontWeight: widget.selected ? FontWeight.w800 : FontWeight.w600,
+                  color: widget.selected ? PennyColors.emerald : null,
                 ),
               ),
             ],

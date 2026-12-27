@@ -61,6 +61,7 @@ class _CustomDateSheetState extends State<CustomDateSheet> {
     return Padding(
       padding: const EdgeInsets.all(12),
       child: LiquidGlassCard(
+        enableBlur: true,
         borderRadius: BorderRadius.circular(28),
         padding: const EdgeInsets.all(20),
         child: SafeArea(

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../constants/default_data.dart';
@@ -58,6 +59,7 @@ class _TransactionSheetState extends State<TransactionSheet> {
 
   void _changeType(TransactionType next) {
     if (_type == next) return;
+    HapticFeedback.selectionClick();
     final state = context.read<AppState>();
     final valid = state.categories.where((c) => c.type == next).toList();
     setState(() {
@@ -121,6 +123,7 @@ class _TransactionSheetState extends State<TransactionSheet> {
         notes: _notesCtrl.text.trim(),
       );
     }
+    HapticFeedback.mediumImpact();
     Navigator.pop(context);
   }
 
@@ -137,6 +140,7 @@ class _TransactionSheetState extends State<TransactionSheet> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 24, 12, 12),
           child: LiquidGlassCard(
+            enableBlur: true,
             borderRadius: BorderRadius.circular(28),
             padding: const EdgeInsets.all(20),
             child: SafeArea(
@@ -166,87 +170,109 @@ class _TransactionSheetState extends State<TransactionSheet> {
                   ),
                   const SizedBox(height: 10),
 
-                  // Expense / Income Toggle
+                  // Sliding Gradient Capsule Expense / Income Toggle
                   LiquidGlassPill(
                     padding: const EdgeInsets.all(4),
                     borderRadius: BorderRadius.circular(16),
-                    child: Row(
+                    child: Stack(
                       children: [
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () => _changeType(TransactionType.expense),
+                        AnimatedAlign(
+                          alignment: _type == TransactionType.expense
+                              ? Alignment.centerLeft
+                              : Alignment.centerRight,
+                          duration: const Duration(milliseconds: 320),
+                          curve: kPennySpringCurve,
+                          child: FractionallySizedBox(
+                            widthFactor: 0.5,
                             child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 220),
-                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              duration: const Duration(milliseconds: 280),
+                              height: 38,
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(12),
                                 color: _type == TransactionType.expense
                                     ? PennyColors.rose
-                                    : Colors.transparent,
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    Icons.south_west_rounded,
-                                    size: 16,
-                                    color: _type == TransactionType.expense
-                                        ? Colors.white
-                                        : PennyColors.slateMuted,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'Expense',
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: _type == TransactionType.expense
-                                          ? Colors.white
-                                          : PennyColors.slateMuted,
-                                    ),
+                                    : PennyColors.emeraldDark,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: (_type == TransactionType.expense
+                                            ? PennyColors.rose
+                                            : PennyColors.emeraldDark)
+                                        .withValues(alpha: 0.28),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 2),
                                   ),
                                 ],
                               ),
                             ),
                           ),
                         ),
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () => _changeType(TransactionType.income),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 220),
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(12),
-                                color: _type == TransactionType.income
-                                    ? PennyColors.emeraldDark
-                                    : Colors.transparent,
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    Icons.north_east_rounded,
-                                    size: 16,
-                                    color: _type == TransactionType.income
-                                        ? Colors.white
-                                        : PennyColors.slateMuted,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => _changeType(TransactionType.expense),
+                                child: SizedBox(
+                                  height: 38,
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.south_west_rounded,
+                                        size: 16,
+                                        color: _type == TransactionType.expense
+                                            ? Colors.white
+                                            : PennyColors.slateMuted,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        'Expense',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: _type == TransactionType.expense
+                                              ? Colors.white
+                                              : PennyColors.slateMuted,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'Income',
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: _type == TransactionType.income
-                                          ? Colors.white
-                                          : PennyColors.slateMuted,
-                                    ),
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
-                          ),
+                            Expanded(
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => _changeType(TransactionType.income),
+                                child: SizedBox(
+                                  height: 38,
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.north_east_rounded,
+                                        size: 16,
+                                        color: _type == TransactionType.income
+                                            ? Colors.white
+                                            : PennyColors.slateMuted,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        'Income',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: _type == TransactionType.income
+                                              ? Colors.white
+                                              : PennyColors.slateMuted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -361,9 +387,13 @@ class _TransactionSheetState extends State<TransactionSheet> {
                         final selected = c.id == _categoryId;
                         final col = parseColorHex(c.colorHex);
                         return GestureDetector(
-                          onTap: () => setState(() => _categoryId = c.id),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            setState(() => _categoryId = c.id);
+                          },
                           child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
+                            duration: const Duration(milliseconds: 240),
+                            curve: kPennySpringCurve,
                             padding: const EdgeInsets.symmetric(horizontal: 12),
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(14),
@@ -412,8 +442,13 @@ class _TransactionSheetState extends State<TransactionSheet> {
                     children: PaymentMethod.values.map((pm) {
                       final selected = pm == _paymentMethod;
                       return GestureDetector(
-                        onTap: () => setState(() => _paymentMethod = pm),
-                        child: Container(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() => _paymentMethod = pm);
+                        },
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 240),
+                          curve: kPennySpringCurve,
                           padding: const EdgeInsets.symmetric(
                               horizontal: 11, vertical: 7),
                           decoration: BoxDecoration(

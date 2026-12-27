@@ -35,7 +35,11 @@ class AppState extends ChangeNotifier {
   // Entrance & Theme animation coordinators
   int introTrigger = 0;
   bool shouldPlayWelcomeOnStart = false;
-  void Function(Offset origin, bool isDark)? onThemeRippleTrigger;
+  Future<void> Function(
+    Offset? origin,
+    bool nextDark,
+    VoidCallback applyTheme,
+  )? onThemeRadialTransition;
   void Function(String msg, {bool isError})? onToast;
 
   // Derived getters
@@ -725,16 +729,39 @@ class AppState extends ChangeNotifier {
     if (!silentToast) onToast?.call('Settings saved');
   }
 
-  void toggleTheme(BuildContext context, {Offset? tapOrigin}) {
+  Future<void> setThemePreference(
+    ThemePreference pref,
+    BuildContext context, {
+    Offset? tapOrigin,
+  }) async {
+    final brightness = MediaQuery.platformBrightnessOf(context);
+    final currentlyDark = settings.theme == ThemePreference.dark ||
+        (settings.theme == ThemePreference.system && brightness == Brightness.dark);
+    final targetDark = pref == ThemePreference.dark ||
+        (pref == ThemePreference.system && brightness == Brightness.dark);
+
+    if (targetDark == currentlyDark) {
+      updateSettings(settings.copyWith(theme: pref), silentToast: true);
+      return;
+    }
+
+    void applyTheme() {
+      updateSettings(settings.copyWith(theme: pref), silentToast: true);
+    }
+
+    if (onThemeRadialTransition != null) {
+      await onThemeRadialTransition!(tapOrigin, targetDark, applyTheme);
+    } else {
+      applyTheme();
+    }
+  }
+
+  Future<void> toggleTheme(BuildContext context, {Offset? tapOrigin}) async {
     final brightness = MediaQuery.platformBrightnessOf(context);
     final currentlyDark = settings.theme == ThemePreference.dark ||
         (settings.theme == ThemePreference.system && brightness == Brightness.dark);
     final nextTheme = currentlyDark ? ThemePreference.light : ThemePreference.dark;
-
-    if (tapOrigin != null) {
-      onThemeRippleTrigger?.call(tapOrigin, nextTheme == ThemePreference.dark);
-    }
-    updateSettings(settings.copyWith(theme: nextTheme), silentToast: true);
+    await setThemePreference(nextTheme, context, tapOrigin: tapOrigin);
   }
 
   // Demo & Backup Data Management

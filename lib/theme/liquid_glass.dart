@@ -1,6 +1,7 @@
 import 'dart:math' as math;
-import 'dart:ui';
+import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 
 class PennyColors {
   static const lightBg = Color(0xFFF8FAFC);
@@ -21,6 +22,9 @@ class PennyColors {
   static const indigo = Color(0xFF6366F1);
   static const slateMuted = Color(0xFF64748B);
 }
+
+/// Comfortable medium-smooth spring curve matching cubic-bezier(0.16, 1, 0.3, 1).
+const Curve kPennySpringCurve = Cubic(0.16, 1.0, 0.3, 1.0);
 
 ThemeData buildPennyLightTheme() {
   return ThemeData(
@@ -58,13 +62,17 @@ ThemeData buildPennyDarkTheme() {
   );
 }
 
-/// Frosted Liquid Glass Surface matching iPhone Liquid Glass cards
+/// Liquid Glass Surface optimized for 60/120fps scrolling & low battery drain.
+/// Uses multi-stop frosted translucent sheen by default (`enableBlur = false`
+/// for scrolling cards) and GPU-isolated BackdropFilter (`enableBlur = true`)
+/// for stationary chrome / overlays.
 class LiquidGlassCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry? padding;
   final BorderRadius? borderRadius;
   final Color? borderColor;
   final double blurSigma;
+  final bool enableBlur;
   final VoidCallback? onTap;
 
   const LiquidGlassCard({
@@ -73,7 +81,8 @@ class LiquidGlassCard extends StatelessWidget {
     this.padding,
     this.borderRadius,
     this.borderColor,
-    this.blurSigma = 22,
+    this.blurSigma = 12,
+    this.enableBlur = false,
     this.onTap,
   });
 
@@ -81,43 +90,63 @@ class LiquidGlassCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final radius = borderRadius ?? BorderRadius.circular(24);
-    final fillColor = isDark
-        ? const Color(0xFF0D1424).withValues(alpha: 0.78)
-        : Colors.white.withValues(alpha: 0.80);
     final defaultBorder = isDark
-        ? Colors.white.withValues(alpha: 0.10)
-        : Colors.white.withValues(alpha: 0.90);
+        ? Colors.white.withValues(alpha: 0.11)
+        : Colors.white.withValues(alpha: 0.92);
 
-    Widget content = ClipRRect(
+    final decoration = BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: isDark
+            ? [
+                const Color(0xFF131D33).withValues(alpha: enableBlur ? 0.78 : 0.88),
+                const Color(0xFF0B1120).withValues(alpha: enableBlur ? 0.82 : 0.92),
+              ]
+            : [
+                Colors.white.withValues(alpha: enableBlur ? 0.82 : 0.92),
+                const Color(0xFFF1F5F9).withValues(alpha: enableBlur ? 0.76 : 0.86),
+              ],
+      ),
       borderRadius: radius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
-        child: Container(
-          padding: padding ?? const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: fillColor,
-            borderRadius: radius,
-            border: Border.all(
-              color: borderColor ?? defaultBorder,
-              width: 1.1,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: isDark
-                    ? Colors.black.withValues(alpha: 0.42)
-                    : Colors.black.withValues(alpha: 0.045),
-                blurRadius: isDark ? 24 : 18,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: Material(
-            type: MaterialType.transparency,
-            child: child,
-          ),
+      border: Border.all(
+        color: borderColor ?? defaultBorder,
+        width: 1.1,
+      ),
+      boxShadow: [
+        BoxShadow(
+          color: isDark
+              ? Colors.black.withValues(alpha: 0.36)
+              : Colors.black.withValues(alpha: 0.045),
+          blurRadius: isDark ? 20 : 14,
+          offset: const Offset(0, 6),
         ),
+      ],
+    );
+
+    final surface = Container(
+      padding: padding ?? const EdgeInsets.all(16),
+      decoration: decoration,
+      child: Material(
+        type: MaterialType.transparency,
+        child: child,
       ),
     );
+
+    final Widget content = enableBlur
+        ? ClipRRect(
+            borderRadius: radius,
+            child: RepaintBoundary(
+              child: BackdropFilter(
+                filter: ui.ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+                child: surface,
+              ),
+            ),
+          )
+        : ClipRRect(
+            borderRadius: radius,
+            child: surface,
+          );
 
     if (onTap != null) {
       return BouncyTapWrapper(onTap: onTap!, child: content);
@@ -131,6 +160,7 @@ class LiquidGlassPill extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
   final BorderRadius? borderRadius;
   final Color? borderColor;
+  final bool enableBlur;
 
   const LiquidGlassPill({
     super.key,
@@ -138,51 +168,69 @@ class LiquidGlassPill extends StatelessWidget {
     this.padding,
     this.borderRadius,
     this.borderColor,
+    this.enableBlur = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final radius = borderRadius ?? BorderRadius.circular(18);
-    return ClipRRect(
-      borderRadius: radius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-        child: Container(
-          padding: padding ?? const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: isDark
-                ? const Color(0xFF141D30).withValues(alpha: 0.72)
-                : Colors.white.withValues(alpha: 0.70),
-            borderRadius: radius,
-            border: Border.all(
-              color: borderColor ??
-                  (isDark
-                      ? Colors.white.withValues(alpha: 0.10)
-                      : Colors.white.withValues(alpha: 0.85)),
-            ),
-          ),
-          child: Material(
-            type: MaterialType.transparency,
-            child: child,
-          ),
+    final pill = Container(
+      padding: padding ?? const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isDark
+              ? [
+                  const Color(0xFF1A2540).withValues(alpha: 0.80),
+                  const Color(0xFF11192C).withValues(alpha: 0.86),
+                ]
+              : [
+                  Colors.white.withValues(alpha: 0.86),
+                  const Color(0xFFF1F5F9).withValues(alpha: 0.82),
+                ],
+        ),
+        borderRadius: radius,
+        border: Border.all(
+          color: borderColor ??
+              (isDark
+                  ? Colors.white.withValues(alpha: 0.11)
+                  : Colors.white.withValues(alpha: 0.88)),
         ),
       ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: child,
+      ),
     );
+
+    if (enableBlur) {
+      return ClipRRect(
+        borderRadius: radius,
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+          child: pill,
+        ),
+      );
+    }
+    return ClipRRect(borderRadius: radius, child: pill);
   }
 }
 
-/// Comfortable spring press feedback wrapper (ColorOS-like fluid micro-interaction)
+/// Interactive spring press wrapper with subtle haptic feedback
 class BouncyTapWrapper extends StatefulWidget {
   final Widget child;
   final VoidCallback onTap;
   final double scaleDown;
+  final bool enableHaptic;
 
   const BouncyTapWrapper({
     super.key,
     required this.child,
     required this.onTap,
     this.scaleDown = 0.96,
+    this.enableHaptic = true,
   });
 
   @override
@@ -199,6 +247,9 @@ class _BouncyTapWrapperState extends State<BouncyTapWrapper> {
       onTapDown: (_) => setState(() => _pressed = true),
       onTapUp: (_) {
         setState(() => _pressed = false);
+        if (widget.enableHaptic) {
+          HapticFeedback.selectionClick();
+        }
         widget.onTap();
       },
       onTapCancel: () => setState(() => _pressed = false),
@@ -212,7 +263,7 @@ class _BouncyTapWrapperState extends State<BouncyTapWrapper> {
   }
 }
 
-/// Ambient floating mesh gradient orbs matching the web Liquid Glass backdrop
+/// Ambient radial glow background — zero expensive multi-pass blur for max battery life.
 class AmbientMeshBackground extends StatelessWidget {
   final Widget child;
   const AmbientMeshBackground({super.key, required this.child});
@@ -220,35 +271,46 @@ class AmbientMeshBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Container(
+    final size = MediaQuery.sizeOf(context);
+
+    return ColoredBox(
       color: isDark ? PennyColors.darkBg : PennyColors.lightBg,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Positioned(
-            top: -110,
-            right: -90,
-            child: _GlowOrb(
-              size: 320,
-              color: PennyColors.emerald.withValues(alpha: isDark ? 0.14 : 0.18),
-            ),
-          ),
-          Positioned(
-            bottom: -110,
-            left: -90,
-            child: _GlowOrb(
-              size: 350,
-              color: (isDark ? PennyColors.indigo : PennyColors.teal)
-                  .withValues(alpha: isDark ? 0.14 : 0.15),
-            ),
-          ),
-          Positioned(
-            top: MediaQuery.sizeOf(context).height * 0.35,
-            left: MediaQuery.sizeOf(context).width * 0.25,
-            child: _GlowOrb(
-              size: 240,
-              color: (isDark ? PennyColors.emeraldDark : PennyColors.cyan)
-                  .withValues(alpha: isDark ? 0.08 : 0.11),
+          RepaintBoundary(
+            child: IgnorePointer(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Positioned(
+                    top: -120,
+                    right: -100,
+                    child: _SoftRadialGlow(
+                      size: 380,
+                      color: PennyColors.emerald.withValues(alpha: isDark ? 0.14 : 0.16),
+                    ),
+                  ),
+                  Positioned(
+                    bottom: -120,
+                    left: -100,
+                    child: _SoftRadialGlow(
+                      size: 400,
+                      color: (isDark ? PennyColors.indigo : PennyColors.teal)
+                          .withValues(alpha: isDark ? 0.14 : 0.14),
+                    ),
+                  ),
+                  Positioned(
+                    top: size.height * 0.32,
+                    left: size.width * 0.15,
+                    child: _SoftRadialGlow(
+                      size: 280,
+                      color: (isDark ? PennyColors.emeraldDark : PennyColors.cyan)
+                          .withValues(alpha: isDark ? 0.08 : 0.10),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           child,
@@ -258,30 +320,32 @@ class AmbientMeshBackground extends StatelessWidget {
   }
 }
 
-class _GlowOrb extends StatelessWidget {
+class _SoftRadialGlow extends StatelessWidget {
   final double size;
   final Color color;
-  const _GlowOrb({required this.size, required this.color});
+  const _SoftRadialGlow({required this.size, required this.color});
 
   @override
   Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: ImageFiltered(
-        imageFilter: ImageFilter.blur(sigmaX: 70, sigmaY: 70),
-        child: Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: color,
-          ),
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          colors: [
+            color,
+            color.withValues(alpha: color.a * 0.35),
+            color.withValues(alpha: 0.0),
+          ],
+          stops: const [0.0, 0.45, 1.0],
         ),
       ),
     );
   }
 }
 
-/// Circular Center Portal Reveal Clipper — strictly ONE crisp circle expanding from screen center!
+/// Circular Portal Clipper — strictly ONE crisp circle expanding outward from `center`.
 class CirclePortalClipper extends CustomClipper<Path> {
   final Offset center;
   final double radius;
@@ -300,45 +364,81 @@ class CirclePortalClipper extends CustomClipper<Path> {
   }
 }
 
-/// Circular Wave Luminous Theme Switch Ring Overlay
-class ThemeRippleRingOverlay extends StatefulWidget {
+/// Inverted Circular Window Clipper — punches ONE growing circular window from `center`
+/// out of the outgoing snapshot so the new theme reveals cleanly in one continuous circle.
+class InverseCircleHoleClipper extends CustomClipper<Path> {
+  final Offset center;
+  final double radius;
+
+  InverseCircleHoleClipper({required this.center, required this.radius});
+
+  @override
+  Path getClip(Size size) {
+    final safeR = math.max(0.0, radius);
+    return Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size)
+      ..addOval(Rect.fromCircle(center: center, radius: safeR));
+  }
+
+  @override
+  bool shouldReclip(InverseCircleHoleClipper oldClipper) {
+    return oldClipper.radius != radius || oldClipper.center != center;
+  }
+}
+
+/// Unified Single-Circle Radial Theme Transition Overlay:
+/// 1) Preferred: punches ONE expanding circular portal out of the old-theme GPU snapshot
+///    at medium smooth speed (`680ms`, `Cubic(0.16, 1, 0.3, 1)`), anchored cleanly to the
+///    tapped toggle button with zero double-circles, zero stages, and minimal battery cost.
+/// 2) Fallback (if snapshot unavailable): single tinted PennyWise radial veil wave.
+class ThemeRadialPortalOverlay extends StatefulWidget {
   final Offset? origin;
   final bool targetDark;
   final int triggerCount;
+  final ui.Image? outgoingSnapshot;
+  final VoidCallback onTransitionComplete;
 
-  const ThemeRippleRingOverlay({
+  const ThemeRadialPortalOverlay({
     super.key,
-    this.origin,
+    required this.origin,
     required this.targetDark,
     required this.triggerCount,
+    required this.outgoingSnapshot,
+    required this.onTransitionComplete,
   });
 
   @override
-  State<ThemeRippleRingOverlay> createState() => _ThemeRippleRingOverlayState();
+  State<ThemeRadialPortalOverlay> createState() => _ThemeRadialPortalOverlayState();
 }
 
-class _ThemeRippleRingOverlayState extends State<ThemeRippleRingOverlay>
+class _ThemeRadialPortalOverlayState extends State<ThemeRadialPortalOverlay>
     with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl;
-  late final Animation<double> _anim;
+  late final Animation<double> _curve;
+  int _activeTrigger = 0;
 
   @override
   void initState() {
     super.initState();
     _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 580),
-    );
-    _anim = CurvedAnimation(
-      parent: _ctrl,
-      curve: const Cubic(0.22, 1.0, 0.36, 1.0),
-    );
+      duration: const Duration(milliseconds: 680),
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed && mounted) {
+          widget.onTransitionComplete();
+        }
+      });
+    _curve = CurvedAnimation(parent: _ctrl, curve: kPennySpringCurve);
   }
 
   @override
-  void didUpdateWidget(covariant ThemeRippleRingOverlay oldWidget) {
+  void didUpdateWidget(covariant ThemeRadialPortalOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.triggerCount != oldWidget.triggerCount && widget.origin != null) {
+    if (widget.triggerCount != oldWidget.triggerCount &&
+        widget.triggerCount > 0 &&
+        widget.origin != null) {
+      _activeTrigger = widget.triggerCount;
       _ctrl.forward(from: 0);
     }
   }
@@ -351,26 +451,56 @@ class _ThemeRippleRingOverlayState extends State<ThemeRippleRingOverlay>
 
   @override
   Widget build(BuildContext context) {
-    if (widget.origin == null) return const SizedBox.shrink();
+    if (_activeTrigger == 0 || widget.origin == null || !_ctrl.isAnimating) {
+      return const SizedBox.shrink();
+    }
+
     final size = MediaQuery.sizeOf(context);
-    final maxR = math.sqrt(size.width * size.width + size.height * size.height);
+    final origin = widget.origin!;
+    final dx = math.max(origin.dx, size.width - origin.dx);
+    final dy = math.max(origin.dy, size.height - origin.dy);
+    final maxR = math.sqrt(dx * dx + dy * dy) * 1.05;
+
+    final snapshot = widget.outgoingSnapshot;
 
     return IgnorePointer(
       child: AnimatedBuilder(
-        animation: _anim,
+        animation: _curve,
         builder: (context, _) {
-          if (_anim.value <= 0.0 || _anim.value >= 1.0) {
-            return const SizedBox.shrink();
+          final radius = _curve.value * maxR;
+          if (snapshot != null) {
+            return ClipPath(
+              clipper: InverseCircleHoleClipper(center: origin, radius: radius),
+              child: SizedBox.expand(
+                child: RawImage(
+                  image: snapshot,
+                  fit: BoxFit.fill,
+                  filterQuality: FilterQuality.low,
+                ),
+              ),
+            );
           }
-          final radius = _anim.value * maxR * 1.15;
-          final opacity = (1.0 - _anim.value).clamp(0.0, 1.0) * 0.75;
-          return CustomPaint(
-            size: size,
-            painter: _RippleRingPainter(
-              center: widget.origin!,
-              radius: radius,
-              color: (widget.targetDark ? PennyColors.emerald : PennyColors.teal)
-                  .withValues(alpha: opacity),
+
+          // Smooth single-circle fallback veil using PennyWise's Liquid Glass theme
+          final fade = (1.0 - ((_ctrl.value - 0.55) / 0.45).clamp(0.0, 1.0));
+          return Opacity(
+            opacity: fade,
+            child: ClipPath(
+              clipper: CirclePortalClipper(center: origin, radius: radius),
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: Alignment(
+                      (origin.dx / size.width) * 2 - 1,
+                      (origin.dy / size.height) * 2 - 1,
+                    ),
+                    radius: 1.3,
+                    colors: widget.targetDark
+                        ? const [Color(0xFF0C1824), PennyColors.darkBg]
+                        : const [Color(0xFFECFDF5), PennyColors.lightBg],
+                  ),
+                ),
+              ),
             ),
           );
         },
@@ -379,30 +509,46 @@ class _ThemeRippleRingOverlayState extends State<ThemeRippleRingOverlay>
   }
 }
 
-class _RippleRingPainter extends CustomPainter {
-  final Offset center;
-  final double radius;
-  final Color color;
-
-  _RippleRingPainter({
-    required this.center,
-    required this.radius,
-    required this.color,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 6
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10);
-    canvas.drawCircle(center, radius, paint);
-  }
-
-  @override
-  bool shouldRepaint(_RippleRingPainter oldDelegate) =>
-      oldDelegate.radius != radius || oldDelegate.color != color;
+/// Opens a bottom modal with a smooth spring slide + subtle scale from the bottom action
+Future<T?> showPennySmoothSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+}) {
+  return showGeneralDialog<T>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Dismiss',
+    barrierColor: Colors.black.withValues(alpha: 0.45),
+    transitionDuration: const Duration(milliseconds: 440),
+    pageBuilder: (ctx, anim, secAnim) {
+      return Align(
+        alignment: Alignment.bottomCenter,
+        child: Material(
+          type: MaterialType.transparency,
+          child: builder(ctx),
+        ),
+      );
+    },
+    transitionBuilder: (ctx, anim, secAnim, child) {
+      final curved = CurvedAnimation(parent: anim, curve: kPennySpringCurve);
+      return SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.22),
+          end: Offset.zero,
+        ).animate(curved),
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.94, end: 1.0).animate(curved),
+          alignment: Alignment.bottomCenter,
+          child: FadeTransition(
+            opacity: Tween<double>(begin: 0.0, end: 1.0).animate(
+              CurvedAnimation(parent: anim, curve: Curves.easeOutCubic),
+            ),
+            child: child,
+          ),
+        ),
+      );
+    },
+  );
 }
 
 InputDecoration liquidInputDecoration(
@@ -448,7 +594,7 @@ InputDecoration liquidInputDecoration(
       borderRadius: BorderRadius.circular(16),
       borderSide: const BorderSide(
         color: PennyColors.emerald,
-        width: 1.8,
+        width: 1.6,
       ),
     ),
   );

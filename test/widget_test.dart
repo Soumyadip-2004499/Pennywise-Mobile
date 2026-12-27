@@ -251,25 +251,52 @@ void main() {
       await tester.pump(const Duration(milliseconds: 250));
       expect(find.text('Explore with Sample Data'), findsNothing);
 
-      // Navigate across bottom nav tabs to ensure all screens render cleanly
+      // Navigate across bottom nav tabs to test origin-based circle reveal transitions
       await tester.tap(find.text('Ledger'));
-      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('Transactions'), findsWidgets);
 
       await tester.tap(find.text('Budgets'));
-      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('Budgets & Limits'), findsWidgets);
 
       await tester.tap(find.text('Analytics'));
-      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('Analytics'), findsWidgets);
+
+      // Tap Inspect on the Analytics chart card to verify in-place expansion
+      await tester.tap(find.text('Inspect').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 520));
+      expect(find.textContaining('Tap any'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close_rounded).last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 420));
+
+      // Tap TopBar Theme Toggle and verify single-circle switch to Dark Mode
+      await tester.tap(find.byIcon(Icons.nightlight_round).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 750));
+      expect(appState.settings.theme, equals(ThemePreference.dark));
+
+      // Open "+ Add" smooth transaction modal and verify Expense/Income toggle renders
+      await tester.tap(find.text('Add'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('New Transaction'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close_rounded).last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
 
       await tester.tap(find.text('More'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       await tester.tap(find.text('Categories').last);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('Categories'), findsWidgets);
 
       await tester.tap(find.text('More'));
@@ -277,7 +304,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       await tester.tap(find.text('Settings').last);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('Supabase Cloud Database'), findsOneWidget);
 
       final settingsList = find.descendant(

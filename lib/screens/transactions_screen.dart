@@ -94,10 +94,15 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     final sortedDates = grouped.keys.toList()
       ..sort((a, b) => _sortBy == 'date-asc' ? a.compareTo(b) : b.compareTo(a));
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 108),
-      physics: const BouncingScrollPhysics(),
-      children: [
+    return RefreshIndicator(
+      color: PennyColors.emerald,
+      onRefresh: () => state.forceSyncToSupabase().then((_) {}),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 108),
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        children: [
         // Search & Filter Card
         LiquidGlassCard(
           padding: const EdgeInsets.all(14),
@@ -441,6 +446,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
             );
           }),
       ],
+      ),
     );
   }
 

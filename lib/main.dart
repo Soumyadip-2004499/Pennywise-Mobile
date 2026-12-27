@@ -48,6 +48,7 @@ class PennyWiseApp extends StatelessWidget {
       theme: buildPennyLightTheme(),
       darkTheme: buildPennyDarkTheme(),
       themeMode: themeMode,
+      themeAnimationDuration: Duration.zero,
       home: const EntranceShell(),
     );
   }

@@ -15,6 +15,7 @@ class AlertsSheet extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 48, 12, 12),
       child: LiquidGlassCard(
+        enableBlur: true,
         borderRadius: BorderRadius.circular(28),
         padding: const EdgeInsets.all(18),
         child: SafeArea(
