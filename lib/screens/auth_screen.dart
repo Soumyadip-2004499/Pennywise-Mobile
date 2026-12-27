@@ -392,7 +392,7 @@ class _AuthScreenState extends State<AuthScreen> {
         ),
         const SizedBox(height: 24),
         Text(
-          '© 2026 PennyWise. All rights reserved. Owned by Soumyadip',
+          '© 2026 PennyWise. All rights reserved. Owned by Soumyadip & Kavya',
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,

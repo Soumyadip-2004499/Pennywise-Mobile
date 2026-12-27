@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pennywise_app/constants/default_data.dart';
 import 'package:pennywise_app/main.dart';
 import 'package:pennywise_app/models/models.dart';
+import 'package:pennywise_app/screens/settings_screen.dart';
 import 'package:pennywise_app/services/auth_crypto.dart';
 import 'package:pennywise_app/services/financial_engine.dart';
 import 'package:pennywise_app/services/formatters.dart';
@@ -278,6 +279,19 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('Supabase Cloud Database'), findsOneWidget);
+
+      final settingsList = find.descendant(
+        of: find.byType(SettingsScreen),
+        matching: find.byType(ListView),
+      );
+      await tester.drag(settingsList, const Offset(0, -1200));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.drag(settingsList, const Offset(0, -1200));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(
+        find.text('© 2026 PennyWise. All rights reserved. Owned by Soumyadip & Kavya'),
+        findsWidgets,
+      );
     });
   });
 }

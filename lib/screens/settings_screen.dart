@@ -679,7 +679,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: 18),
         const Center(
           child: Text(
-            '© 2026 PennyWise. All rights reserved. Owned by Soumyadip',
+            '© 2026 PennyWise. All rights reserved. Owned by Soumyadip & Kavya',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 11, color: PennyColors.slateMuted),
           ),

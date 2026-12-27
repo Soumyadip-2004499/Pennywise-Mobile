@@ -600,7 +600,7 @@ class OverviewScreen extends StatelessWidget {
         // Copyright Footer
         const Center(
           child: Text(
-            '© 2026 PennyWise. All rights reserved. Owned by Soumyadip',
+            '© 2026 PennyWise. All rights reserved. Owned by Soumyadip & Kavya',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 11, color: PennyColors.slateMuted),
           ),
