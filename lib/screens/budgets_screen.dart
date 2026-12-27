@@ -32,7 +32,7 @@ class BudgetsScreen extends StatelessWidget {
       color: PennyColors.emerald,
       onRefresh: () => state.forceSyncToSupabase().then((_) {}),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 108),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 34),
         physics: const BouncingScrollPhysics(
           parent: AlwaysScrollableScrollPhysics(),
         ),

@@ -404,8 +404,8 @@ class _AuthScreenState extends State<AuthScreen> {
           '© 2026 PennyWise. All rights reserved. Owned by Soumyadip & Kavya',
           style: TextStyle(
             fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+            fontWeight: FontWeight.w700,
+            color: PennyColors.emerald,
           ),
         ),
       ],

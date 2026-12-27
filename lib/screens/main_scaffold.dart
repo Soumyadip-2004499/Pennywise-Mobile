@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -28,22 +27,20 @@ class _MainScaffoldState extends State<MainScaffold>
   // Operational tabs: 0=Overview, 1=Transactions, 2=Budgets, 3=Analytics, 4=Categories, 5=Settings
   int _activeIndex = 0;
   int? _prevIndex;
+  bool _slideForward = true;
   bool _sidebarCollapsed = false;
 
   final _themeBtnKey = GlobalKey();
-  final _bodyKey = GlobalKey();
-  final List<GlobalKey> _bottomNavKeys = List.generate(5, (_) => GlobalKey());
 
   late final AnimationController _tabCtrl;
   late final Animation<double> _tabCurve;
-  Offset? _tabRevealOrigin;
 
   @override
   void initState() {
     super.initState();
     _tabCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 500),
+      duration: const Duration(milliseconds: 300),
     )..addStatusListener((status) {
         if (status == AnimationStatus.completed && mounted) {
           setState(() {
@@ -51,7 +48,10 @@ class _MainScaffoldState extends State<MainScaffold>
           });
         }
       });
-    _tabCurve = CurvedAnimation(parent: _tabCtrl, curve: kPennySpringCurve);
+    _tabCurve = CurvedAnimation(
+      parent: _tabCtrl,
+      curve: const Cubic(0.22, 1.0, 0.36, 1.0),
+    );
   }
 
   @override
@@ -79,29 +79,13 @@ class _MainScaffoldState extends State<MainScaffold>
     }
   }
 
-  Offset? _localBodyOriginFromKey(GlobalKey? key) {
-    final bodyBox = _bodyKey.currentContext?.findRenderObject() as RenderBox?;
-    if (bodyBox == null || !bodyBox.hasSize) return null;
-    final btnBox = key?.currentContext?.findRenderObject() as RenderBox?;
-    if (btnBox == null || !btnBox.hasSize) {
-      return Offset(bodyBox.size.width / 2, bodyBox.size.height);
-    }
-    final btnGlobal = btnBox.localToGlobal(btnBox.size.center(Offset.zero));
-    final local = bodyBox.globalToLocal(btnGlobal);
-    return Offset(
-      local.dx.clamp(12.0, bodyBox.size.width - 12.0),
-      local.dy.clamp(0.0, bodyBox.size.height + 24.0),
-    );
-  }
-
-  void _navigateTo(int index, {GlobalKey? originKey}) {
+  void _navigateTo(int index) {
     if (index == _activeIndex) return;
     HapticFeedback.selectionClick();
-    final origin = _localBodyOriginFromKey(originKey);
     setState(() {
+      _slideForward = index >= _activeIndex;
       _prevIndex = _activeIndex;
       _activeIndex = index;
-      _tabRevealOrigin = origin;
     });
     _tabCtrl.forward(from: 0);
   }
@@ -166,7 +150,7 @@ class _MainScaffoldState extends State<MainScaffold>
                       subtitle: 'Manage tags',
                       onTap: () {
                         Navigator.pop(ctx);
-                        _navigateTo(4, originKey: _bottomNavKeys[4]);
+                        _navigateTo(4);
                       },
                     ),
                     _MoreTile(
@@ -176,7 +160,7 @@ class _MainScaffoldState extends State<MainScaffold>
                       subtitle: 'Cloud & prefs',
                       onTap: () {
                         Navigator.pop(ctx);
-                        _navigateTo(5, originKey: _bottomNavKeys[4]);
+                        _navigateTo(5);
                       },
                     ),
                     _MoreTile(
@@ -272,9 +256,9 @@ class _MainScaffoldState extends State<MainScaffold>
   Widget _buildOriginTransitionBody() {
     final screens = <Widget>[
       OverviewScreen(
-        onOpenTransactions: () => _navigateTo(1, originKey: _bottomNavKeys[1]),
-        onOpenBudgets: () => _navigateTo(2, originKey: _bottomNavKeys[2]),
-        onOpenAnalytics: () => _navigateTo(3, originKey: _bottomNavKeys[3]),
+        onOpenTransactions: () => _navigateTo(1),
+        onOpenBudgets: () => _navigateTo(2),
+        onOpenAnalytics: () => _navigateTo(3),
         onEditTransaction: (tx) => _openAddTransaction(tx),
       ),
       TransactionsScreen(
@@ -287,64 +271,58 @@ class _MainScaffoldState extends State<MainScaffold>
       const SettingsScreen(),
     ];
 
-    return Container(
-      key: _bodyKey,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final w = constraints.maxWidth;
-          final h = constraints.maxHeight;
-          final origin = _tabRevealOrigin ?? Offset(w / 2, h);
-          final dx = math.max(origin.dx, w - origin.dx);
-          final dy = math.max(origin.dy, h - origin.dy);
-          final maxRadius = math.sqrt(dx * dx + dy * dy) * 1.05;
-          final isAnimating = _prevIndex != null && _tabCtrl.isAnimating;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final w = constraints.maxWidth;
+        final slideDist = w * 0.045;
+        final dir = _slideForward ? 1.0 : -1.0;
+        final isAnimating = _prevIndex != null && _tabCtrl.isAnimating;
 
-          return Stack(
-            fit: StackFit.expand,
-            children: List.generate(screens.length, (i) {
-              final cachedScreen = RepaintBoundary(child: screens[i]);
-              final isCurrent = i == _activeIndex;
-              final isOutgoing = isAnimating && i == _prevIndex;
+        return Stack(
+          fit: StackFit.expand,
+          children: List.generate(screens.length, (i) {
+            final cachedScreen = RepaintBoundary(child: screens[i]);
+            final isCurrent = i == _activeIndex;
+            final isOutgoing = isAnimating && i == _prevIndex;
 
-              if (!isCurrent && !isOutgoing) {
-                return Offstage(offstage: true, child: cachedScreen);
-              }
+            if (!isCurrent && !isOutgoing) {
+              return Offstage(offstage: true, child: cachedScreen);
+            }
 
-              if (isOutgoing) {
-                return IgnorePointer(
-                  child: AnimatedBuilder(
-                    animation: _tabCurve,
-                    builder: (context, child) => Opacity(
-                      opacity: 1.0 - (_tabCurve.value * 0.14),
-                      child: child,
-                    ),
-                    child: cachedScreen,
-                  ),
-                );
-              }
-
-              if (!isAnimating) {
-                return cachedScreen;
-              }
-
-              return AnimatedBuilder(
-                animation: _tabCurve,
-                builder: (context, child) {
-                  final radius = _tabCurve.value * maxRadius;
-                  return ClipPath(
-                    clipper: CirclePortalClipper(center: origin, radius: radius),
+            if (isOutgoing) {
+              return IgnorePointer(
+                child: AnimatedBuilder(
+                  animation: _tabCurve,
+                  builder: (context, child) => Opacity(
+                    opacity: (1.0 - _tabCurve.value).clamp(0.0, 1.0),
                     child: Transform.translate(
-                      offset: Offset(0, (1.0 - _tabCurve.value) * 16),
+                      offset: Offset(-dir * slideDist * 0.5 * _tabCurve.value, 0),
                       child: child,
                     ),
-                  );
-                },
-                child: cachedScreen,
+                  ),
+                  child: cachedScreen,
+                ),
               );
-            }),
-          );
-        },
-      ),
+            }
+
+            if (!isAnimating) {
+              return cachedScreen;
+            }
+
+            return AnimatedBuilder(
+              animation: _tabCurve,
+              builder: (context, child) => Opacity(
+                opacity: _tabCurve.value.clamp(0.0, 1.0),
+                child: Transform.translate(
+                  offset: Offset(dir * slideDist * (1.0 - _tabCurve.value), 0),
+                  child: child,
+                ),
+              ),
+              child: cachedScreen,
+            );
+          }),
+        );
+      },
     );
   }
 
@@ -358,7 +336,7 @@ class _MainScaffoldState extends State<MainScaffold>
     return AmbientMeshBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
-        extendBody: true,
+        extendBody: false,
         body: SafeArea(
           bottom: false,
           child: Row(
@@ -916,10 +894,10 @@ class _MainScaffoldState extends State<MainScaffold>
         child: BackdropFilter(
           filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
           child: Container(
-            padding: EdgeInsets.fromLTRB(8, 8, 8, bottomPad > 0 ? bottomPad : 10),
+            padding: EdgeInsets.fromLTRB(8, 7, 8, bottomPad > 0 ? bottomPad : 10),
             decoration: BoxDecoration(
               color: (isDark ? const Color(0xFF0C1220) : Colors.white)
-                  .withValues(alpha: 0.84),
+                  .withValues(alpha: 0.88),
               border: Border(
                 top: BorderSide(
                   color: isDark
@@ -932,77 +910,65 @@ class _MainScaffoldState extends State<MainScaffold>
               children: [
                 Expanded(
                   child: _NavItem(
-                    key: _bottomNavKeys[0],
                     icon: Icons.dashboard_rounded,
                     label: 'Overview',
                     active: _activeIndex == 0,
-                    onTap: () => _navigateTo(0, originKey: _bottomNavKeys[0]),
+                    onTap: () => _navigateTo(0),
                   ),
                 ),
                 Expanded(
                   child: _NavItem(
-                    key: _bottomNavKeys[1],
                     icon: Icons.receipt_long_rounded,
                     label: 'Ledger',
                     active: _activeIndex == 1,
-                    onTap: () => _navigateTo(1, originKey: _bottomNavKeys[1]),
+                    onTap: () => _navigateTo(1),
                   ),
                 ),
-                // Elevated Center + Action Button
+                // Inline Center + Action Button (cleanly aligned with all tabs)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Transform.translate(
-                    offset: const Offset(0, -14),
-                    child: BouncyTapWrapper(
-                      onTap: () => _openAddTransaction(),
-                      child: Container(
-                        width: 52,
-                        height: 52,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: const LinearGradient(
-                            begin: Alignment.bottomLeft,
-                            end: Alignment.topRight,
-                            colors: [PennyColors.emeraldDark, PennyColors.teal],
-                          ),
-                          border: Border.all(
-                            color: isDark ? PennyColors.welcomeCanvas : Colors.white,
-                            width: 2.5,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: PennyColors.emerald.withValues(alpha: 0.40),
-                              blurRadius: 16,
-                              offset: const Offset(0, 6),
-                            ),
-                          ],
+                  child: BouncyTapWrapper(
+                    onTap: () => _openAddTransaction(),
+                    child: Container(
+                      width: 44,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        gradient: const LinearGradient(
+                          begin: Alignment.bottomLeft,
+                          end: Alignment.topRight,
+                          colors: [PennyColors.emeraldDark, PennyColors.teal],
                         ),
-                        child: const Icon(Icons.add_rounded, color: Colors.white, size: 28),
+                        boxShadow: [
+                          BoxShadow(
+                            color: PennyColors.emerald.withValues(alpha: 0.34),
+                            blurRadius: 12,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
                       ),
+                      child: const Icon(Icons.add_rounded, color: Colors.white, size: 24),
                     ),
                   ),
                 ),
                 Expanded(
                   child: _NavItem(
-                    key: _bottomNavKeys[2],
                     icon: Icons.tune_rounded,
                     label: 'Budgets',
                     active: _activeIndex == 2,
-                    onTap: () => _navigateTo(2, originKey: _bottomNavKeys[2]),
+                    onTap: () => _navigateTo(2),
                   ),
                 ),
                 Expanded(
                   child: _NavItem(
-                    key: _bottomNavKeys[3],
                     icon: Icons.pie_chart_rounded,
                     label: 'Analytics',
                     active: _activeIndex == 3,
-                    onTap: () => _navigateTo(3, originKey: _bottomNavKeys[3]),
+                    onTap: () => _navigateTo(3),
                   ),
                 ),
                 Expanded(
                   child: _NavItem(
-                    key: _bottomNavKeys[4],
                     icon: Icons.menu_rounded,
                     label: 'More',
                     active: _activeIndex == 4 || _activeIndex == 5,
@@ -1025,7 +991,6 @@ class _NavItem extends StatelessWidget {
   final VoidCallback onTap;
 
   const _NavItem({
-    super.key,
     required this.icon,
     required this.label,
     required this.active,

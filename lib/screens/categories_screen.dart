@@ -36,8 +36,10 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     final filtered = state.categories.where((c) => c.type == _tab).toList();
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 108),
-      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 34),
+      physics: const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
+      ),
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,

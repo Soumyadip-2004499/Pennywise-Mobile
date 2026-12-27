@@ -19,7 +19,7 @@ class EntranceShell extends StatefulWidget {
 }
 
 class _EntranceShellState extends State<EntranceShell>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   _EntranceStage _stage = _EntranceStage.done;
   String? _lastUserId;
   int _lastIntroTrigger = -1;
@@ -44,6 +44,7 @@ class _EntranceShellState extends State<EntranceShell>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1900),
@@ -160,7 +161,15 @@ class _EntranceShellState extends State<EntranceShell>
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState lifecycleState) {
+    if (lifecycleState == AppLifecycleState.resumed && mounted) {
+      unawaited(context.read<AppState>().syncPendingChangesIfOnline(showToast: true));
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _disposeThemeSnapshot();
     _loadCtrl.dispose();
     _portalCtrl.dispose();

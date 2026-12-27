@@ -16,6 +16,9 @@ class AppState extends ChangeNotifier {
   static const _authUserKey = 'pennywise_v1_auth_user';
   static const _globalSettingsKey = 'pennywise_v1_settings';
 
+  final bool enableAutoSyncTimer;
+  AppState({this.enableAutoSyncTimer = true});
+
   final SupabaseService supabaseService = SupabaseService();
   late SharedPreferences _prefs;
 
@@ -27,6 +30,13 @@ class AppState extends ChangeNotifier {
   List<BudgetModel> budgets = [];
   AppSettings settings = const AppSettings();
   List<BudgetAlert> alerts = [];
+
+  bool hasPendingSync = false;
+  final Set<String> _pendingDelTx = {};
+  final Set<String> _pendingDelBg = {};
+  final Set<String> _pendingDelCat = {};
+  bool _isSyncingCloud = false;
+  Timer? _autoSyncTimer;
 
   TimePeriod selectedPeriod = TimePeriod.thisMonth;
   DateTime customStart = DateTime(DateTime.now().year, DateTime.now().month, 1);
@@ -82,6 +92,10 @@ class AppState extends ChangeNotifier {
         'bg': 'pennywise_v1_${uid}_budgets',
         'set': 'pennywise_v1_${uid}_settings',
         'alt': 'pennywise_v1_${uid}_alerts',
+        'dirty': 'pennywise_v1_${uid}_dirty',
+        'delTx': 'pennywise_v1_${uid}_del_tx',
+        'delBg': 'pennywise_v1_${uid}_del_bg',
+        'delCat': 'pennywise_v1_${uid}_del_cat',
       };
 
   Future<void> init() async {
@@ -192,11 +206,218 @@ class AppState extends ChangeNotifier {
     } else {
       alerts = [];
     }
+
+    hasPendingSync = (_prefs.getBool(keys['dirty']!) ?? false) || user.isOfflineAccount;
+    _pendingDelTx
+      ..clear()
+      ..addAll(_prefs.getStringList(keys['delTx']!) ?? const []);
+    _pendingDelBg
+      ..clear()
+      ..addAll(_prefs.getStringList(keys['delBg']!) ?? const []);
+    _pendingDelCat
+      ..clear()
+      ..addAll(_prefs.getStringList(keys['delCat']!) ?? const []);
+
+    if (_pendingDelTx.isNotEmpty ||
+        _pendingDelBg.isNotEmpty ||
+        _pendingDelCat.isNotEmpty) {
+      hasPendingSync = true;
+    }
+
+    if (hasPendingSync) {
+      _ensureAutoSyncPolling();
+    }
+  }
+
+  void _markPendingSync(
+    String uid, {
+    String? deleteTxId,
+    String? deleteBgId,
+    String? deleteCatId,
+  }) {
+    final keys = _userKeys(uid);
+    hasPendingSync = true;
+    _prefs.setBool(keys['dirty']!, true);
+    if (deleteTxId != null) {
+      _pendingDelTx.add(deleteTxId);
+      _prefs.setStringList(keys['delTx']!, _pendingDelTx.toList());
+    }
+    if (deleteBgId != null) {
+      _pendingDelBg.add(deleteBgId);
+      _prefs.setStringList(keys['delBg']!, _pendingDelBg.toList());
+    }
+    if (deleteCatId != null) {
+      _pendingDelCat.add(deleteCatId);
+      _prefs.setStringList(keys['delCat']!, _pendingDelCat.toList());
+    }
+    _ensureAutoSyncPolling();
+  }
+
+  void _clearPendingSyncState(String uid) {
+    final keys = _userKeys(uid);
+    hasPendingSync = false;
+    _pendingDelTx.clear();
+    _pendingDelBg.clear();
+    _pendingDelCat.clear();
+    _prefs.setBool(keys['dirty']!, false);
+    _prefs.remove(keys['delTx']!);
+    _prefs.remove(keys['delBg']!);
+    _prefs.remove(keys['delCat']!);
+    _autoSyncTimer?.cancel();
+    _autoSyncTimer = null;
+  }
+
+  void _ensureAutoSyncPolling() {
+    if (!enableAutoSyncTimer) return;
+    if (_autoSyncTimer != null && _autoSyncTimer!.isActive) return;
+    _autoSyncTimer = Timer.periodic(const Duration(seconds: 10), (_) async {
+      if (!hasPendingSync || currentUser == null) {
+        _autoSyncTimer?.cancel();
+        _autoSyncTimer = null;
+        return;
+      }
+      final online = await supabaseService.hasHostReachability();
+      if (online) {
+        await syncPendingChangesIfOnline(showToast: true);
+      }
+    });
+  }
+
+  void _executeCloudWrite(
+    String uid,
+    Future<bool> Function() cloudOp, {
+    String? deleteTxId,
+    String? deleteBgId,
+    String? deleteCatId,
+  }) {
+    final hadPriorPending = hasPendingSync ||
+        _pendingDelTx.isNotEmpty ||
+        _pendingDelBg.isNotEmpty ||
+        _pendingDelCat.isNotEmpty;
+    _markPendingSync(
+      uid,
+      deleteTxId: deleteTxId,
+      deleteBgId: deleteBgId,
+      deleteCatId: deleteCatId,
+    );
+
+    unawaited(() async {
+      final ok = await cloudOp();
+      if (currentUser?.id != uid) return;
+      if (ok) {
+        if (deleteTxId != null) {
+          _pendingDelTx.remove(deleteTxId);
+          _prefs.setStringList(_userKeys(uid)['delTx']!, _pendingDelTx.toList());
+        }
+        if (deleteBgId != null) {
+          _pendingDelBg.remove(deleteBgId);
+          _prefs.setStringList(_userKeys(uid)['delBg']!, _pendingDelBg.toList());
+        }
+        if (deleteCatId != null) {
+          _pendingDelCat.remove(deleteCatId);
+          _prefs.setStringList(_userKeys(uid)['delCat']!, _pendingDelCat.toList());
+        }
+
+        if (hadPriorPending ||
+            _pendingDelTx.isNotEmpty ||
+            _pendingDelBg.isNotEmpty ||
+            _pendingDelCat.isNotEmpty ||
+            (currentUser?.isOfflineAccount ?? false)) {
+          await syncPendingChangesIfOnline(showToast: true);
+        } else {
+          _clearPendingSyncState(uid);
+          notifyListeners();
+        }
+      }
+    }());
+  }
+
+  /// Automatically pushes queued offline edits/deletes when connectivity returns
+  /// (never requiring the user to open Settings and press Sync).
+  Future<bool> syncPendingChangesIfOnline({bool showToast = false}) async {
+    final uid = currentUser?.id;
+    if (uid == null || _isSyncingCloud) return false;
+    if (!hasPendingSync &&
+        _pendingDelTx.isEmpty &&
+        _pendingDelBg.isEmpty &&
+        _pendingDelCat.isEmpty &&
+        !(currentUser?.isOfflineAccount ?? false)) {
+      return true;
+    }
+
+    _isSyncingCloud = true;
+    try {
+      final accOk = await supabaseService.syncOfflineAccountToCloudIfNeeded(
+        _prefs,
+        currentUser!,
+        settings,
+      );
+      if (!accOk) return false;
+
+      if (currentUser?.isOfflineAccount ?? false) {
+        currentUser = currentUser!.copyWith(isOfflineAccount: false);
+        await _prefs.setString(_authUserKey, jsonEncode(currentUser!.toJson()));
+      }
+
+      var allOk = true;
+      for (final txId in _pendingDelTx.toList()) {
+        if (!await supabaseService.deleteTransaction(txId, uid)) {
+          allOk = false;
+        } else {
+          _pendingDelTx.remove(txId);
+        }
+      }
+      for (final bgId in _pendingDelBg.toList()) {
+        if (!await supabaseService.deleteBudget(bgId, uid)) {
+          allOk = false;
+        } else {
+          _pendingDelBg.remove(bgId);
+        }
+      }
+      for (final catId in _pendingDelCat.toList()) {
+        if (!await supabaseService.deleteCategory(catId, uid)) {
+          allOk = false;
+        } else {
+          _pendingDelCat.remove(catId);
+        }
+      }
+
+      final catOk = await supabaseService.uploadLocalCategories(categories, uid);
+      final txOk = await supabaseService.uploadLocalTransactions(transactions, uid);
+      final bgOk = await supabaseService.uploadLocalBudgets(budgets, uid);
+      final profOk = await supabaseService.updateUserProfile(
+        uid,
+        welcomeName: currentUser?.welcomeName,
+        settings: settings,
+      );
+
+      if (allOk && catOk && txOk && bgOk && profOk) {
+        _clearPendingSyncState(uid);
+        notifyListeners();
+        if (showToast) {
+          onToast?.call('Offline data synced automatically to Supabase');
+        }
+        return true;
+      }
+      return false;
+    } finally {
+      _isSyncingCloud = false;
+    }
   }
 
   Future<void> _syncUserCloudData(String userId) async {
     final user = currentUser;
-    if (user != null) {
+    if (user == null) return;
+
+    // Push any local offline edits/deletes FIRST so they are never overwritten.
+    if (hasPendingSync ||
+        user.isOfflineAccount ||
+        _pendingDelTx.isNotEmpty ||
+        _pendingDelBg.isNotEmpty ||
+        _pendingDelCat.isNotEmpty) {
+      final pushed = await syncPendingChangesIfOnline(showToast: false);
+      if (!pushed) return;
+    } else {
       await supabaseService.syncOfflineAccountToCloudIfNeeded(
         _prefs,
         user,
@@ -387,15 +608,19 @@ class AppState extends ChangeNotifier {
       settings = initialSettings;
       shouldPlayWelcomeOnStart = true;
       introTrigger++;
-      notifyListeners();
-      if (!useOffline) {
+      if (useOffline) {
+        _markPendingSync(user.id);
+      } else {
         unawaited(_syncUserCloudData(user.id));
       }
+      notifyListeners();
     }
     return res;
   }
 
   Future<void> logout() async {
+    _autoSyncTimer?.cancel();
+    _autoSyncTimer = null;
     await supabaseService.unsubscribeRealtime();
     await _prefs.remove(_authUserKey);
     currentUser = null;
@@ -403,6 +628,10 @@ class AppState extends ChangeNotifier {
     budgets = [];
     alerts = [];
     categories = allDefaultCategories;
+    hasPendingSync = false;
+    _pendingDelTx.clear();
+    _pendingDelBg.clear();
+    _pendingDelCat.clear();
     shouldPlayWelcomeOnStart = false;
     notifyListeners();
     onToast?.call('Logged out safely');
@@ -549,7 +778,9 @@ class AppState extends ChangeNotifier {
     final next = [tx, ...transactions];
     _persistTransactions(next);
     final uid = currentUser?.id;
-    if (uid != null) unawaited(supabaseService.saveTransaction(tx, uid));
+    if (uid != null) {
+      _executeCloudWrite(uid, () => supabaseService.saveTransaction(tx, uid));
+    }
     _evaluateBudgetAlerts(next, budgets);
     notifyListeners();
     onToast?.call('Transaction added successfully');
@@ -564,7 +795,9 @@ class AppState extends ChangeNotifier {
         .toList();
     _persistTransactions(next);
     final uid = currentUser?.id;
-    if (uid != null) unawaited(supabaseService.saveTransaction(stamped, uid));
+    if (uid != null) {
+      _executeCloudWrite(uid, () => supabaseService.saveTransaction(stamped, uid));
+    }
     _evaluateBudgetAlerts(next, budgets);
     notifyListeners();
     onToast?.call('Transaction updated');
@@ -574,7 +807,13 @@ class AppState extends ChangeNotifier {
     final next = transactions.where((t) => t.id != id).toList();
     _persistTransactions(next);
     final uid = currentUser?.id;
-    if (uid != null) unawaited(supabaseService.deleteTransaction(id, uid));
+    if (uid != null) {
+      _executeCloudWrite(
+        uid,
+        () => supabaseService.deleteTransaction(id, uid),
+        deleteTxId: id,
+      );
+    }
     notifyListeners();
     onToast?.call('Transaction deleted');
   }
@@ -600,7 +839,9 @@ class AppState extends ChangeNotifier {
     final next = [...categories, cat];
     _persistCategories(next);
     final uid = currentUser?.id;
-    if (uid != null) unawaited(supabaseService.saveCategory(cat, uid));
+    if (uid != null) {
+      _executeCloudWrite(uid, () => supabaseService.saveCategory(cat, uid));
+    }
     notifyListeners();
     onToast?.call('Category "${cat.name}" created');
   }
@@ -611,7 +852,9 @@ class AppState extends ChangeNotifier {
         .toList();
     _persistCategories(next);
     final uid = currentUser?.id;
-    if (uid != null) unawaited(supabaseService.saveCategory(updatedCat, uid));
+    if (uid != null) {
+      _executeCloudWrite(uid, () => supabaseService.saveCategory(updatedCat, uid));
+    }
     notifyListeners();
     onToast?.call('Category updated');
   }
@@ -628,14 +871,12 @@ class AppState extends ChangeNotifier {
     }
 
     final uid = currentUser?.id;
+    List<TransactionModel>? reassignedTx;
     if (isCategoryInUse(id) && reassignToId != null) {
-      final reassignedTx = transactions
+      reassignedTx = transactions
           .map((t) => t.categoryId == id ? t.copyWith(categoryId: reassignToId) : t)
           .toList();
       _persistTransactions(reassignedTx);
-      if (uid != null) {
-        unawaited(supabaseService.uploadLocalTransactions(reassignedTx, uid));
-      }
     }
 
     final nextCats = categories.where((c) => c.id != id).toList();
@@ -646,10 +887,21 @@ class AppState extends ChangeNotifier {
     _persistBudgets(nextBudgets);
 
     if (uid != null) {
-      unawaited(supabaseService.deleteCategory(id, uid));
-      for (final b in removedBudgets) {
-        unawaited(supabaseService.deleteBudget(b.id, uid));
-      }
+      final txList = reassignedTx;
+      _executeCloudWrite(
+        uid,
+        () async {
+          var ok = await supabaseService.deleteCategory(id, uid);
+          if (txList != null) {
+            ok = ok && await supabaseService.uploadLocalTransactions(txList, uid);
+          }
+          for (final b in removedBudgets) {
+            ok = ok && await supabaseService.deleteBudget(b.id, uid);
+          }
+          return ok;
+        },
+        deleteCatId: id,
+      );
     }
 
     notifyListeners();
@@ -677,7 +929,9 @@ class AppState extends ChangeNotifier {
     final next = [...budgets, b];
     _persistBudgets(next);
     final uid = currentUser?.id;
-    if (uid != null) unawaited(supabaseService.saveBudget(b, uid));
+    if (uid != null) {
+      _executeCloudWrite(uid, () => supabaseService.saveBudget(b, uid));
+    }
     _evaluateBudgetAlerts(transactions, next);
     notifyListeners();
     onToast?.call('Budget limit configured');
@@ -690,7 +944,9 @@ class AppState extends ChangeNotifier {
     final next = budgets.map((b) => b.id == stamped.id ? stamped : b).toList();
     _persistBudgets(next);
     final uid = currentUser?.id;
-    if (uid != null) unawaited(supabaseService.saveBudget(stamped, uid));
+    if (uid != null) {
+      _executeCloudWrite(uid, () => supabaseService.saveBudget(stamped, uid));
+    }
     _evaluateBudgetAlerts(transactions, next);
     notifyListeners();
     onToast?.call('Budget updated');
@@ -700,7 +956,13 @@ class AppState extends ChangeNotifier {
     final next = budgets.where((b) => b.id != id).toList();
     _persistBudgets(next);
     final uid = currentUser?.id;
-    if (uid != null) unawaited(supabaseService.deleteBudget(id, uid));
+    if (uid != null) {
+      _executeCloudWrite(
+        uid,
+        () => supabaseService.deleteBudget(id, uid),
+        deleteBgId: id,
+      );
+    }
     notifyListeners();
     onToast?.call('Budget removed');
   }
@@ -717,8 +979,9 @@ class AppState extends ChangeNotifier {
         currentUser = user.copyWith(welcomeName: newWelcome);
         _prefs.setString(_authUserKey, jsonEncode(currentUser!.toJson()));
       }
-      unawaited(
-        supabaseService.updateUserProfile(
+      _executeCloudWrite(
+        user.id,
+        () => supabaseService.updateUserProfile(
           user.id,
           welcomeName: newWelcome,
           settings: updated,
@@ -773,9 +1036,12 @@ class AppState extends ChangeNotifier {
     _persistAlerts([]);
     final uid = currentUser?.id;
     if (uid != null) {
-      unawaited(supabaseService.uploadLocalTransactions(demo.transactions, uid));
-      unawaited(supabaseService.uploadLocalBudgets(demo.budgets, uid));
-      unawaited(supabaseService.uploadLocalCategories(allDefaultCategories, uid));
+      _executeCloudWrite(uid, () async {
+        final a = await supabaseService.uploadLocalTransactions(demo.transactions, uid);
+        final b = await supabaseService.uploadLocalBudgets(demo.budgets, uid);
+        final c = await supabaseService.uploadLocalCategories(allDefaultCategories, uid);
+        return a && b && c;
+      });
     }
     notifyListeners();
     if (!silent) onToast?.call('Sample dataset loaded and synced');
@@ -788,12 +1054,16 @@ class AppState extends ChangeNotifier {
     _persistTransactions(transactions.where((t) => !t.isDemo).toList());
     _persistBudgets(budgets.where((b) => !b.id.startsWith('demo-')).toList());
     if (uid != null) {
-      for (final t in remTx) {
-        unawaited(supabaseService.deleteTransaction(t.id, uid));
-      }
-      for (final b in remBg) {
-        unawaited(supabaseService.deleteBudget(b.id, uid));
-      }
+      _executeCloudWrite(uid, () async {
+        var ok = true;
+        for (final t in remTx) {
+          ok = ok && await supabaseService.deleteTransaction(t.id, uid);
+        }
+        for (final b in remBg) {
+          ok = ok && await supabaseService.deleteBudget(b.id, uid);
+        }
+        return ok;
+      });
     }
     notifyListeners();
     onToast?.call('Sample data removed without affecting your records');
@@ -806,11 +1076,11 @@ class AppState extends ChangeNotifier {
     _persistCategories(allDefaultCategories);
     _persistAlerts([]);
     if (uid != null) {
-      unawaited(
-        supabaseService.wipeUserCloudData(uid).then(
-              (_) => supabaseService.uploadLocalCategories(allDefaultCategories, uid),
-            ),
-      );
+      _executeCloudWrite(uid, () async {
+        final wiped = await supabaseService.wipeUserCloudData(uid);
+        final cats = await supabaseService.uploadLocalCategories(allDefaultCategories, uid);
+        return wiped && cats;
+      });
     }
     notifyListeners();
     if (!silent) onToast?.call('All account financial records cleared');
@@ -878,17 +1148,23 @@ class AppState extends ChangeNotifier {
       _persistTransactions(nextTx);
 
       final uid = currentUser?.id;
-      if (uid != null) {
-        unawaited(supabaseService.uploadLocalCategories(nextCats, uid));
-        unawaited(supabaseService.uploadLocalTransactions(nextTx, uid));
-      }
-
+      List<BudgetModel>? nextBg;
       if (parsed['budgets'] is List) {
-        final nextBg = (parsed['budgets'] as List<dynamic>)
+        nextBg = (parsed['budgets'] as List<dynamic>)
             .map((e) => BudgetModel.fromJson(Map<String, dynamic>.from(e as Map)))
             .toList();
         _persistBudgets(nextBg);
-        if (uid != null) unawaited(supabaseService.uploadLocalBudgets(nextBg, uid));
+      }
+      if (uid != null) {
+        final importedBg = nextBg;
+        _executeCloudWrite(uid, () async {
+          var ok = await supabaseService.uploadLocalCategories(nextCats, uid);
+          ok = ok && await supabaseService.uploadLocalTransactions(nextTx, uid);
+          if (importedBg != null) {
+            ok = ok && await supabaseService.uploadLocalBudgets(importedBg, uid);
+          }
+          return ok;
+        });
       }
       if (parsed['alerts'] is List) {
         final nextAlt = (parsed['alerts'] as List<dynamic>)
@@ -917,32 +1193,43 @@ class AppState extends ChangeNotifier {
     if (uid == null) {
       return (success: false, message: 'No active account signed in.');
     }
-    if (currentUser != null) {
-      await supabaseService.syncOfflineAccountToCloudIfNeeded(
-        _prefs,
-        currentUser!,
-        settings,
+    final ok = await syncPendingChangesIfOnline(showToast: false);
+    if (!ok) {
+      // Force full upload directly too even if queue wasn't dirty
+      if (currentUser != null) {
+        await supabaseService.syncOfflineAccountToCloudIfNeeded(
+          _prefs,
+          currentUser!,
+          settings,
+        );
+      }
+      final catOk = await supabaseService.uploadLocalCategories(categories, uid);
+      final txOk = await supabaseService.uploadLocalTransactions(transactions, uid);
+      final bgOk = await supabaseService.uploadLocalBudgets(budgets, uid);
+      final profOk = await supabaseService.updateUserProfile(
+        uid,
+        welcomeName: currentUser?.welcomeName,
+        settings: settings,
       );
-    }
-    final catOk = await supabaseService.uploadLocalCategories(categories, uid);
-    final txOk = await supabaseService.uploadLocalTransactions(transactions, uid);
-    final bgOk = await supabaseService.uploadLocalBudgets(budgets, uid);
-    await supabaseService.updateUserProfile(
-      uid,
-      welcomeName: currentUser?.welcomeName,
-      settings: settings,
-    );
-
-    if (catOk && txOk && bgOk) {
+      if (catOk && txOk && bgOk && profOk) {
+        _clearPendingSyncState(uid);
+        notifyListeners();
+        return (
+          success: true,
+          message:
+              'Synced ${transactions.length} transactions and ${budgets.length} budgets for @${currentUser?.username}.',
+        );
+      }
       return (
-        success: true,
-        message:
-            'Synced ${transactions.length} transactions and ${budgets.length} budgets for @${currentUser?.username}.',
+        success: false,
+        message: 'Could not complete cloud sync. Changes remain queued locally.',
       );
     }
+
     return (
-      success: false,
-      message: 'Could not complete cloud sync. Check Supabase connection & SQL schema.',
+      success: true,
+      message:
+          'Synced ${transactions.length} transactions and ${budgets.length} budgets for @${currentUser?.username}.',
     );
   }
 
@@ -981,6 +1268,8 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _autoSyncTimer?.cancel();
+    _autoSyncTimer = null;
     unawaited(supabaseService.dispose());
     super.dispose();
   }

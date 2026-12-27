@@ -168,6 +168,46 @@ void main() {
     });
   });
 
+  group('offline sync queue tests', () {
+    test('queues offline mutations durably across app restarts', () async {
+      SharedPreferences.setMockInitialValues({});
+      final state1 = AppState(enableAutoSyncTimer: false);
+      await state1.init();
+
+      final reg = await state1.register(
+        firstName: 'Soumyadip',
+        lastName: 'Chattopadhyay',
+        welcomeName: 'Soumyadip',
+        username: 'offline_tester',
+        password: 'password123',
+        useOffline: true,
+      );
+      expect(reg.success, isTrue);
+      expect(state1.hasPendingSync, isTrue);
+
+      state1.addTransaction(
+        title: 'Offline Coffee',
+        amount: 240,
+        type: TransactionType.expense,
+        categoryId: 'cat-food',
+        date: '2026-12-27',
+        paymentMethod: PaymentMethod.upi,
+      );
+      expect(state1.transactions.length, equals(1));
+      expect(state1.hasPendingSync, isTrue);
+      state1.dispose();
+
+      // Re-open app from fresh SharedPreferences state
+      final state2 = AppState(enableAutoSyncTimer: false);
+      await state2.init();
+      expect(state2.currentUser?.username, equals('offline_tester'));
+      expect(state2.transactions.length, equals(1));
+      expect(state2.transactions.first.title, equals('Offline Coffee'));
+      expect(state2.hasPendingSync, isTrue);
+      state2.dispose();
+    });
+  });
+
   group('PennyWiseApp widget smoke test', () {
     testWidgets('shows persistent auth gate on fresh install and switches smoothly to Create Account',
         (WidgetTester tester) async {
@@ -176,7 +216,7 @@ void main() {
       tester.view.devicePixelRatio = 2.0;
       addTearDown(tester.view.reset);
 
-      final appState = AppState();
+      final appState = AppState(enableAutoSyncTimer: false);
       addTearDown(appState.dispose);
       await appState.init();
 
@@ -222,7 +262,7 @@ void main() {
       tester.view.devicePixelRatio = 2.5;
       addTearDown(tester.view.reset);
 
-      final appState = AppState();
+      final appState = AppState(enableAutoSyncTimer: false);
       addTearDown(appState.dispose);
       await appState.init();
 

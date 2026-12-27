@@ -45,7 +45,7 @@ class OverviewScreen extends StatelessWidget {
       color: PennyColors.emerald,
       onRefresh: () => state.forceSyncToSupabase().then((_) {}),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 108),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 34),
         physics: const BouncingScrollPhysics(
           parent: AlwaysScrollableScrollPhysics(),
         ),
@@ -610,11 +610,18 @@ class OverviewScreen extends StatelessWidget {
         const SizedBox(height: 18),
 
         // Copyright Footer
-        const Center(
-          child: Text(
-            '© 2026 PennyWise. All rights reserved. Owned by Soumyadip & Kavya',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11, color: PennyColors.slateMuted),
+        const Padding(
+          padding: EdgeInsets.only(top: 6, bottom: 10),
+          child: Center(
+            child: Text(
+              '© 2026 PennyWise. All rights reserved. Owned by Soumyadip & Kavya',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: PennyColors.emerald,
+              ),
+            ),
           ),
         ),
       ],

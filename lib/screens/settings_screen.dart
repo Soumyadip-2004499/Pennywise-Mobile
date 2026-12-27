@@ -136,8 +136,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final user = state.currentUser;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 108),
-      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 34),
+      physics: const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
+      ),
       children: [
         // 0. Active Account & Log Out Card
         if (user != null) ...[
@@ -306,7 +308,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           child: Text(
                             (_cloudStatus?.connected ?? false)
                                 ? 'Auto-Sync Active'
-                                : 'Cloud Sync Setup Notice',
+                                : (state.hasPendingSync
+                                    ? 'Queued Offline — Auto-Syncs When Online'
+                                    : 'Cloud Sync Setup Notice'),
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w800,
@@ -686,11 +690,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
         const SizedBox(height: 18),
-        const Center(
-          child: Text(
-            '© 2026 PennyWise. All rights reserved. Owned by Soumyadip & Kavya',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 11, color: PennyColors.slateMuted),
+        const Padding(
+          padding: EdgeInsets.only(top: 6, bottom: 10),
+          child: Center(
+            child: Text(
+              '© 2026 PennyWise. All rights reserved. Owned by Soumyadip & Kavya',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: PennyColors.emerald,
+              ),
+            ),
           ),
         ),
       ],

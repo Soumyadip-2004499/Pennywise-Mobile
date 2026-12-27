@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase/supabase.dart' hide AuthUser;
 import '../constants/default_data.dart';
@@ -136,6 +137,19 @@ class SupabaseService {
   Future<void> dispose() async {
     await unsubscribeRealtime();
     await _client.dispose();
+  }
+
+  /// Lightweight DNS check before attempting background auto-sync flushes.
+  Future<bool> hasHostReachability() async {
+    try {
+      final host = Uri.tryParse(supabaseUrl)?.host ?? '';
+      if (host.isEmpty) return false;
+      final res = await InternetAddress.lookup(host)
+          .timeout(const Duration(seconds: 2));
+      return res.isNotEmpty && res.first.rawAddress.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
   }
 
   String _toCloudId(String userId, String localId) {
@@ -543,6 +557,14 @@ class SupabaseService {
           'updated_at': DateTime.now().toIso8601String(),
         });
       }
+      if (user.isOfflineAccount) {
+        await _upsertLocalAccount(
+          prefs,
+          user: user.copyWith(isOfflineAccount: false),
+          passwordHash: match['passwordHash']?.toString() ?? '',
+          settings: settings,
+        );
+      }
       return true;
     } catch (_) {
       return false;
@@ -582,7 +604,7 @@ class SupabaseService {
     }
   }
 
-  Future<void> updateUserProfile(
+  Future<bool> updateUserProfile(
     String userId, {
     String? welcomeName,
     AppSettings? settings,
@@ -594,7 +616,10 @@ class SupabaseService {
       if (welcomeName != null) payload['welcome_name'] = welcomeName;
       if (settings != null) payload['settings'] = settings.toJson();
       await _client.from('app_users').update(payload).eq('id', userId);
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   // Categories
@@ -640,7 +665,7 @@ class SupabaseService {
     }
   }
 
-  Future<void> saveCategory(CategoryModel c, String userId) async {
+  Future<bool> saveCategory(CategoryModel c, String userId) async {
     try {
       await _client.from('categories').upsert({
         'id': _toCloudId(userId, c.id),
@@ -651,17 +676,23 @@ class SupabaseService {
         'icon': c.icon,
         'is_default': c.isDefault,
       }, onConflict: 'id');
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
-  Future<void> deleteCategory(String id, String userId) async {
+  Future<bool> deleteCategory(String id, String userId) async {
     try {
       await _client
           .from('categories')
           .delete()
           .eq('user_id', userId)
           .inFilter('id', [_toCloudId(userId, id), id]);
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   // Transactions
@@ -712,7 +743,7 @@ class SupabaseService {
     }
   }
 
-  Future<void> saveTransaction(TransactionModel t, String userId) async {
+  Future<bool> saveTransaction(TransactionModel t, String userId) async {
     try {
       await _client.from('transactions').upsert({
         'id': _toCloudId(userId, t.id),
@@ -727,17 +758,23 @@ class SupabaseService {
         'created_at': t.createdAt,
         'user_id': userId,
       }, onConflict: 'id');
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
-  Future<void> deleteTransaction(String id, String userId) async {
+  Future<bool> deleteTransaction(String id, String userId) async {
     try {
       await _client
           .from('transactions')
           .delete()
           .eq('user_id', userId)
           .inFilter('id', [_toCloudId(userId, id), id]);
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   // Budgets
@@ -780,7 +817,7 @@ class SupabaseService {
     }
   }
 
-  Future<void> saveBudget(BudgetModel b, String userId) async {
+  Future<bool> saveBudget(BudgetModel b, String userId) async {
     try {
       await _client.from('budgets').upsert({
         'id': _toCloudId(userId, b.id),
@@ -791,27 +828,36 @@ class SupabaseService {
         'user_id': userId,
         'created_at': b.createdAt,
       }, onConflict: 'id');
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
-  Future<void> deleteBudget(String id, String userId) async {
+  Future<bool> deleteBudget(String id, String userId) async {
     try {
       await _client
           .from('budgets')
           .delete()
           .eq('user_id', userId)
           .inFilter('id', [_toCloudId(userId, id), id]);
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
-  Future<void> wipeUserCloudData(String userId) async {
+  Future<bool> wipeUserCloudData(String userId) async {
     try {
       await Future.wait([
         _client.from('transactions').delete().eq('user_id', userId),
         _client.from('budgets').delete().eq('user_id', userId),
         _client.from('categories').delete().eq('user_id', userId),
       ]);
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> unsubscribeRealtime() async {
