@@ -98,7 +98,12 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       color: PennyColors.emerald,
       onRefresh: () => state.forceSyncToSupabase().then((_) {}),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 34),
+        padding: EdgeInsets.fromLTRB(
+          14,
+          14,
+          14,
+          MediaQuery.paddingOf(context).bottom + 108,
+        ),
         physics: const BouncingScrollPhysics(
           parent: AlwaysScrollableScrollPhysics(),
         ),

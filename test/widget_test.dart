@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pennywise_app/constants/default_data.dart';
 import 'package:pennywise_app/main.dart';
 import 'package:pennywise_app/models/models.dart';
+import 'package:pennywise_app/screens/analytics_screen.dart';
+import 'package:pennywise_app/screens/overview_screen.dart';
 import 'package:pennywise_app/screens/settings_screen.dart';
 import 'package:pennywise_app/services/auth_crypto.dart';
 import 'package:pennywise_app/services/financial_engine.dart';
@@ -331,7 +333,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
-      await tester.tap(find.text('More'));
+      await tester.tap(find.byKey(const Key('top_more_menu_btn')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       await tester.tap(find.text('Categories').last);
@@ -339,7 +341,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.text('Categories'), findsWidgets);
 
-      await tester.tap(find.text('More'));
+      await tester.tap(find.byKey(const Key('top_more_menu_btn')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       await tester.tap(find.text('Settings').last);
@@ -360,5 +362,211 @@ void main() {
         findsWidgets,
       );
     });
+
+    for (final spec in [
+      (name: '320x700 narrow phone', size: const Size(320, 700), dpr: 1.0),
+      (name: '360x800 standard phone', size: const Size(720, 1600), dpr: 2.0),
+      (name: '412x915 large phone', size: const Size(1080, 2400), dpr: 2.625),
+    ]) {
+      testWidgets(
+        'verifies 5-slot capsule alignment, top-right menu, and scroll clearance on ${spec.name}',
+        (WidgetTester tester) async {
+          final persistedUser = AuthUser(
+            id: '22222222-2222-4222-8222-222222222222',
+            username: 'soumyadip_chattopadhyay',
+            firstName: 'Soumyadip',
+            lastName: 'Chattopadhyay',
+            welcomeName: 'Soumyadip',
+            createdAt: '2026-12-26T00:00:00Z',
+            isOfflineAccount: true,
+          );
+
+          SharedPreferences.setMockInitialValues({
+            'pennywise_v1_auth_user': jsonEncode(persistedUser.toJson()),
+          });
+          tester.view.physicalSize = spec.size;
+          tester.view.devicePixelRatio = spec.dpr;
+          addTearDown(tester.view.reset);
+
+          final logicalW = spec.size.width / spec.dpr;
+          final appState = AppState(enableAutoSyncTimer: false);
+          addTearDown(appState.dispose);
+          await appState.init();
+
+          await tester.pumpWidget(
+            ChangeNotifierProvider<AppState>.value(
+              value: appState,
+              child: const PennyWiseApp(),
+            ),
+          );
+
+          // Advance past welcome (300ms + 1950ms) + single-circle transition (1050ms)
+          await tester.pump(const Duration(milliseconds: 300));
+          await tester.pump(const Duration(milliseconds: 1950));
+          await tester.pump(const Duration(milliseconds: 1050));
+          await tester.pump(const Duration(milliseconds: 150));
+
+          final capsuleFinder = find.byKey(const Key('liquid_glass_capsule_dock'));
+          final addBtnFinder = find.byKey(const Key('capsule_add_btn'));
+          final menuBtnFinder = find.byKey(const Key('top_more_menu_btn'));
+
+          expect(capsuleFinder, findsOneWidget);
+          expect(addBtnFinder, findsOneWidget);
+          expect(menuBtnFinder, findsOneWidget);
+
+          // 'More' must NOT be inside the bottom capsule
+          expect(
+            find.descendant(of: capsuleFinder, matching: find.text('More')),
+            findsNothing,
+          );
+
+          // Top-right menu sits cleanly in the top right header inside viewport
+          final menuRect = tester.getRect(menuBtnFinder);
+          expect(menuRect.right, lessThanOrEqualTo(logicalW));
+          expect(menuRect.top, lessThan(80));
+          expect(menuRect.center.dx, greaterThan(logicalW * 0.72));
+
+          // Capsule strictly inside viewport and symmetrically centered
+          final capRect = tester.getRect(capsuleFinder);
+          expect(capRect.left, greaterThanOrEqualTo(0));
+          expect(capRect.right, lessThanOrEqualTo(logicalW));
+          expect((capRect.center.dx - logicalW / 2).abs(), lessThanOrEqualTo(1.5));
+
+          // Exactly 4 tab labels + centered + inside the capsule
+          final labels = ['Overview', 'Ledger', 'Budgets', 'Analytics'];
+          final labelRects = <Rect>[];
+          for (final lbl in labels) {
+            final f = find.descendant(of: capsuleFinder, matching: find.text(lbl));
+            expect(f, findsOneWidget, reason: '$lbl missing in capsule');
+            final r = tester.getRect(f);
+            expect(r.left, greaterThanOrEqualTo(capRect.left));
+            expect(r.right, lessThanOrEqualTo(capRect.right));
+            expect(r.top, greaterThanOrEqualTo(capRect.top));
+            expect(r.bottom, lessThanOrEqualTo(capRect.bottom));
+            labelRects.add(r);
+          }
+
+          // Center + button matches capsule exact horizontal and vertical center
+          final addRect = tester.getRect(addBtnFinder);
+          expect(
+            (addRect.center.dx - capRect.center.dx).abs(),
+            lessThanOrEqualTo(1.0),
+          );
+          expect(
+            (addRect.center.dy - capRect.center.dy).abs(),
+            lessThanOrEqualTo(1.0),
+          );
+
+          // All 4 tab labels vertically aligned with each other
+          for (final r in labelRects) {
+            expect((r.center.dy - labelRects.first.center.dy).abs(), lessThanOrEqualTo(1.5));
+          }
+
+          // Load sample data so all boxes, KPI cards, charts, budgets & categories populate
+          await tester.tap(find.text('Explore with Sample Data'));
+          await tester.pump(const Duration(milliseconds: 300));
+
+          // Scroll Overview strictly to maxScrollExtent and confirm copyright clears capsule
+          final overviewScrollable = find
+              .descendant(
+                of: find.byType(OverviewScreen),
+                matching: find.byType(Scrollable),
+              )
+              .first;
+          final ovState = tester.state<ScrollableState>(overviewScrollable);
+          ovState.position.jumpTo(ovState.position.maxScrollExtent);
+          await tester.pump(const Duration(milliseconds: 200));
+          // Re-jump once after lazy children finish laying out at the end
+          ovState.position.jumpTo(ovState.position.maxScrollExtent);
+          await tester.pump(const Duration(milliseconds: 200));
+          final overviewFooter = find.text(
+            '© 2026 PennyWise. All rights reserved. Owned by Soumyadip & Kavya',
+          );
+          expect(overviewFooter, findsOneWidget);
+          expect(
+            tester.getRect(overviewFooter).bottom,
+            lessThanOrEqualTo(capRect.top),
+          );
+
+          // Visit Ledger, Budgets, Analytics and confirm zero overflows + Analytics clearance
+          for (final tab in ['Ledger', 'Budgets', 'Analytics']) {
+            await tester.tap(
+              find.descendant(of: capsuleFinder, matching: find.text(tab)),
+            );
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 520));
+            expect(tester.takeException(), isNull);
+          }
+
+          final analyticsScrollable = find
+              .descendant(
+                of: find.byType(AnalyticsScreen),
+                matching: find.byType(Scrollable),
+              )
+              .first;
+          final anState = tester.state<ScrollableState>(analyticsScrollable);
+          anState.position.jumpTo(anState.position.maxScrollExtent);
+          await tester.pump(const Duration(milliseconds: 200));
+          anState.position.jumpTo(anState.position.maxScrollExtent);
+          await tester.pump(const Duration(milliseconds: 200));
+          final topCats = find.text('Top Spending Categories');
+          expect(topCats, findsOneWidget);
+          expect(
+            tester.getRect(topCats).bottom,
+            lessThanOrEqualTo(capRect.top),
+          );
+
+          // Open top-right menu -> Settings footer clearance + Categories hides capsule lens
+          await tester.tap(menuBtnFinder);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 450));
+          await tester.tap(find.text('Settings').last);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 450));
+          final setScrollable = find
+              .descendant(
+                of: find.byType(SettingsScreen),
+                matching: find.byType(Scrollable),
+              )
+              .first;
+          final stState = tester.state<ScrollableState>(setScrollable);
+          stState.position.jumpTo(stState.position.maxScrollExtent);
+          await tester.pump(const Duration(milliseconds: 200));
+          stState.position.jumpTo(stState.position.maxScrollExtent);
+          await tester.pump(const Duration(milliseconds: 200));
+          final settingsFooter = find.text(
+            '© 2026 PennyWise. All rights reserved. Owned by Soumyadip & Kavya',
+          );
+          expect(settingsFooter, findsOneWidget);
+          expect(
+            tester.getRect(settingsFooter).bottom,
+            lessThanOrEqualTo(capRect.top),
+          );
+
+          await tester.tap(menuBtnFinder);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 450));
+          await tester.tap(find.text('Categories').last);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 450));
+          final lensOpacityHidden = tester.widget<AnimatedOpacity>(
+            find.descendant(of: capsuleFinder, matching: find.byType(AnimatedOpacity)),
+          );
+          expect(lensOpacityHidden.opacity, equals(0.0));
+
+          // Return to Overview restores capsule lens opacity to 1.0
+          await tester.tap(
+            find.descendant(of: capsuleFinder, matching: find.text('Overview')),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 450));
+          final lensOpacityVisible = tester.widget<AnimatedOpacity>(
+            find.descendant(of: capsuleFinder, matching: find.byType(AnimatedOpacity)),
+          );
+          expect(lensOpacityVisible.opacity, equals(1.0));
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
   });
 }

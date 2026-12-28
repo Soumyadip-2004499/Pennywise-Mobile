@@ -45,7 +45,12 @@ class OverviewScreen extends StatelessWidget {
       color: PennyColors.emerald,
       onRefresh: () => state.forceSyncToSupabase().then((_) {}),
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 34),
+        padding: EdgeInsets.fromLTRB(
+        14,
+        14,
+        14,
+        MediaQuery.paddingOf(context).bottom + 108,
+      ),
         physics: const BouncingScrollPhysics(
           parent: AlwaysScrollableScrollPhysics(),
         ),
@@ -162,7 +167,9 @@ class OverviewScreen extends StatelessWidget {
           crossAxisCount: MediaQuery.sizeOf(context).width >= 820 ? 4 : 2,
           mainAxisSpacing: 12,
           crossAxisSpacing: 12,
-          childAspectRatio: MediaQuery.sizeOf(context).width >= 820 ? 1.45 : 1.32,
+          childAspectRatio: MediaQuery.sizeOf(context).width >= 820
+              ? 1.45
+              : (MediaQuery.sizeOf(context).width < 360 ? 1.15 : 1.26),
           children: [
             _KpiCard(
               title: 'TOTAL INCOME',
@@ -383,23 +390,30 @@ class OverviewScreen extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Budget Utilization',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: isDark ? Colors.white : PennyColors.lightText,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Budget Utilization',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: isDark ? Colors.white : PennyColors.lightText,
+                          ),
                         ),
-                      ),
-                      const Text(
-                        'Active monthly spending limits',
-                        style: TextStyle(fontSize: 11, color: PennyColors.slateMuted),
-                      ),
-                    ],
+                        const Text(
+                          'Active monthly spending limits',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11, color: PennyColors.slateMuted),
+                        ),
+                      ],
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   GestureDetector(
                     onTap: onOpenBudgets,
                     child: const Text(
@@ -498,23 +512,30 @@ class OverviewScreen extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Recent Transactions',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: isDark ? Colors.white : PennyColors.lightText,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Recent Transactions',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: isDark ? Colors.white : PennyColors.lightText,
+                          ),
                         ),
-                      ),
-                      const Text(
-                        'Latest recorded activity',
-                        style: TextStyle(fontSize: 11, color: PennyColors.slateMuted),
-                      ),
-                    ],
+                        const Text(
+                          'Latest recorded activity',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11, color: PennyColors.slateMuted),
+                        ),
+                      ],
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   GestureDetector(
                     onTap: onOpenTransactions,
                     child: const Text(
@@ -773,7 +794,7 @@ class _KpiCard extends StatelessWidget {
         : (badgeGood ? PennyColors.emerald : PennyColors.rose);
 
     return LiquidGlassCard(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(13),
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -796,11 +817,11 @@ class _KpiCard extends StatelessWidget {
                 ),
               ),
               Container(
-                width: 30,
-                height: 30,
+                width: 28,
+                height: 28,
                 decoration: BoxDecoration(
                   color: iconColor.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(9),
                 ),
                 child: Icon(icon, color: iconColor, size: 15),
               ),
