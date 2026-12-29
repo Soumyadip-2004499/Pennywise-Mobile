@@ -36,7 +36,7 @@ class BudgetsScreen extends StatelessWidget {
         14,
         14,
         14,
-        MediaQuery.paddingOf(context).bottom + 108,
+        MediaQuery.paddingOf(context).bottom + 18,
       ),
         physics: const BouncingScrollPhysics(
           parent: AlwaysScrollableScrollPhysics(),

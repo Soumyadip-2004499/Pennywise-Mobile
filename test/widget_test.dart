@@ -287,6 +287,7 @@ void main() {
       expect(find.text('Overview'), findsWidgets);
       expect(find.text('Welcome back, Soumyadip'), findsOneWidget);
       expect(find.text('Welcome'), findsNothing); // Welcome tab removed from nav
+      expect(find.text('Intro'), findsNothing); // Intro repeat button removed from Overview
 
       // Dismiss onboarding card using "Explore with Sample Data" and verify ledger updates
       await tester.tap(find.text('Explore with Sample Data'));
@@ -466,7 +467,7 @@ void main() {
           await tester.tap(find.text('Explore with Sample Data'));
           await tester.pump(const Duration(milliseconds: 300));
 
-          // Scroll Overview strictly to maxScrollExtent and confirm copyright clears capsule
+          // Scroll Overview strictly to its settled maxScrollExtent and confirm copyright sits snugly above capsule
           final overviewScrollable = find
               .descendant(
                 of: find.byType(OverviewScreen),
@@ -474,18 +475,21 @@ void main() {
               )
               .first;
           final ovState = tester.state<ScrollableState>(overviewScrollable);
-          ovState.position.jumpTo(ovState.position.maxScrollExtent);
-          await tester.pump(const Duration(milliseconds: 200));
-          // Re-jump once after lazy children finish laying out at the end
-          ovState.position.jumpTo(ovState.position.maxScrollExtent);
-          await tester.pump(const Duration(milliseconds: 200));
+          for (var pass = 0; pass < 6; pass++) {
+            ovState.position.jumpTo(ovState.position.maxScrollExtent);
+            await tester.pump(const Duration(milliseconds: 120));
+          }
           final overviewFooter = find.text(
             '© 2026 PennyWise. All rights reserved. Owned by Soumyadip & Kavya',
           );
           expect(overviewFooter, findsOneWidget);
+          final footerBottom = tester.getRect(overviewFooter).bottom;
+          expect(footerBottom, lessThanOrEqualTo(capRect.top));
           expect(
-            tester.getRect(overviewFooter).bottom,
-            lessThanOrEqualTo(capRect.top),
+            capRect.top - footerBottom,
+            lessThanOrEqualTo(24.0),
+            reason:
+                'pixels=${ovState.position.pixels} max=${ovState.position.maxScrollExtent} footerBottom=$footerBottom capTop=${capRect.top}',
           );
 
           // Visit Ledger, Budgets, Analytics and confirm zero overflows + Analytics clearance

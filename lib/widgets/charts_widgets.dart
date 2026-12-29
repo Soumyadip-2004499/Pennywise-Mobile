@@ -209,6 +209,7 @@ class IncomeExpenseBarCard extends StatefulWidget {
   final String currencyCode;
   final String title;
   final String subtitle;
+  final int animTrigger;
 
   const IncomeExpenseBarCard({
     super.key,
@@ -217,15 +218,42 @@ class IncomeExpenseBarCard extends StatefulWidget {
     required this.currencyCode,
     this.title = 'Income vs Expenses',
     this.subtitle = '6-Month cashflow comparison',
+    this.animTrigger = 0,
   });
 
   @override
   State<IncomeExpenseBarCard> createState() => _IncomeExpenseBarCardState();
 }
 
-class _IncomeExpenseBarCardState extends State<IncomeExpenseBarCard> {
+class _IncomeExpenseBarCardState extends State<IncomeExpenseBarCard>
+    with SingleTickerProviderStateMixin {
   final _cardKey = GlobalKey();
   int? _touchedIndex;
+  late final AnimationController _entryCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _entryCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 950),
+    )..forward();
+  }
+
+  @override
+  void didUpdateWidget(covariant IncomeExpenseBarCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.animTrigger != oldWidget.animTrigger) {
+      _touchedIndex = null;
+      _entryCtrl.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _entryCtrl.dispose();
+    super.dispose();
+  }
 
   void _openExpanded() {
     _openChartInPlace(
@@ -337,124 +365,142 @@ class _IncomeExpenseBarCardState extends State<IncomeExpenseBarCard> {
           const SizedBox(height: 14),
           SizedBox(
             height: 200,
-            child: BarChart(
-              duration: const Duration(milliseconds: 300),
-              curve: kPennySpringCurve,
-              BarChartData(
-                maxY: maxVal,
-                gridData: FlGridData(
-                  show: true,
-                  drawVerticalLine: false,
-                  getDrawingHorizontalLine: (_) => FlLine(
-                    color: Colors.grey.withValues(alpha: 0.14),
-                    strokeWidth: 1,
-                    dashArray: [4, 4],
-                  ),
-                ),
-                borderData: FlBorderData(show: false),
-                barTouchData: BarTouchData(
-                  touchCallback: (event, response) {
-                    if (event is FlTapUpEvent || event is FlLongPressStart) {
-                      HapticFeedback.selectionClick();
-                    }
-                    final spot = response?.spot;
-                    final idx = spot?.touchedBarGroupIndex;
-                    if (idx != _touchedIndex) {
-                      setState(() => _touchedIndex = idx);
-                    }
-                  },
-                  touchTooltipData: BarTouchTooltipData(
-                    getTooltipColor: (_) =>
-                        isDark ? const Color(0xFF0F172A) : Colors.white,
-                    getTooltipItem: (group, groupIndex, rod, rodIndex) {
-                      final m = widget.data[group.x];
-                      final isInc = rodIndex == 0;
-                      return BarTooltipItem(
-                        '${m.label}\n${isInc ? 'Income' : 'Expenses'}: ${formatCurrency(rod.toY, currencyCode: widget.currencyCode, symbol: widget.currencySymbol)}',
-                        TextStyle(
-                          color: isInc ? PennyColors.emerald : PennyColors.roseSoft,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                titlesData: FlTitlesData(
-                  topTitles:
-                      const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  rightTitles:
-                      const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  leftTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 44,
-                      getTitlesWidget: (val, _) => Text(
-                        formatCompactCurrency(val, widget.currencySymbol),
-                        style: const TextStyle(
-                            fontSize: 10, color: Color(0xFF94A3B8)),
+            child: AnimatedBuilder(
+              animation: _entryCtrl,
+              builder: (context, _) {
+                final t = _entryCtrl.value;
+                return BarChart(
+                  duration: _entryCtrl.isAnimating
+                      ? Duration.zero
+                      : const Duration(milliseconds: 300),
+                  curve: kPennySpringCurve,
+                  BarChartData(
+                    maxY: maxVal,
+                    gridData: FlGridData(
+                      show: true,
+                      drawVerticalLine: false,
+                      getDrawingHorizontalLine: (_) => FlLine(
+                        color: Colors.grey.withValues(alpha: 0.14),
+                        strokeWidth: 1,
+                        dashArray: [4, 4],
                       ),
                     ),
-                  ),
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      getTitlesWidget: (val, _) {
-                        final idx = val.toInt();
-                        if (idx < 0 || idx >= widget.data.length) {
-                          return const SizedBox.shrink();
+                    borderData: FlBorderData(show: false),
+                    barTouchData: BarTouchData(
+                      touchCallback: (event, response) {
+                        if (event is FlTapUpEvent || event is FlLongPressStart) {
+                          HapticFeedback.selectionClick();
                         }
-                        if (widget.data.length > 7 && idx % 2 != 0) {
-                          return const SizedBox.shrink();
+                        final spot = response?.spot;
+                        final idx = spot?.touchedBarGroupIndex;
+                        if (idx != _touchedIndex) {
+                          setState(() => _touchedIndex = idx);
                         }
-                        final isSel = idx == _touchedIndex;
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            widget.data[idx].label,
-                            style: TextStyle(
-                              fontSize: 9.5,
-                              fontWeight:
-                                  isSel ? FontWeight.w900 : FontWeight.w500,
-                              color: isSel
-                                  ? PennyColors.emerald
-                                  : const Color(0xFF94A3B8),
-                            ),
-                          ),
-                        );
                       },
+                      touchTooltipData: BarTouchTooltipData(
+                        getTooltipColor: (_) =>
+                            isDark ? const Color(0xFF0F172A) : Colors.white,
+                        getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                          final m = widget.data[group.x];
+                          final isInc = rodIndex == 0;
+                          final actualVal = isInc ? m.income : m.expenses;
+                          return BarTooltipItem(
+                            '${m.label}\n${isInc ? 'Income' : 'Expenses'}: ${formatCurrency(actualVal, currencyCode: widget.currencyCode, symbol: widget.currencySymbol)}',
+                            TextStyle(
+                              color: isInc ? PennyColors.emerald : PennyColors.roseSoft,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          );
+                        },
+                      ),
                     ),
+                    titlesData: FlTitlesData(
+                      topTitles:
+                          const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      rightTitles:
+                          const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      leftTitles: AxisTitles(
+                        sideTitles: SideTitles(
+                          showTitles: true,
+                          reservedSize: 44,
+                          getTitlesWidget: (val, _) => Text(
+                            formatCompactCurrency(val, widget.currencySymbol),
+                            style: const TextStyle(
+                                fontSize: 10, color: Color(0xFF94A3B8)),
+                          ),
+                        ),
+                      ),
+                      bottomTitles: AxisTitles(
+                        sideTitles: SideTitles(
+                          showTitles: true,
+                          getTitlesWidget: (val, _) {
+                            final idx = val.toInt();
+                            if (idx < 0 || idx >= widget.data.length) {
+                              return const SizedBox.shrink();
+                            }
+                            if (widget.data.length > 7 && idx % 2 != 0) {
+                              return const SizedBox.shrink();
+                            }
+                            final isSel = idx == _touchedIndex;
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                widget.data[idx].label,
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight:
+                                      isSel ? FontWeight.w900 : FontWeight.w500,
+                                  color: isSel
+                                      ? PennyColors.emerald
+                                      : const Color(0xFF94A3B8),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                    barGroups: List.generate(widget.data.length, (i) {
+                      final d = widget.data[i];
+                      final isSel = _touchedIndex == i;
+                      final baseW = widget.data.length > 7 ? 7.0 : 12.0;
+                      final barW = isSel ? baseW + 3 : baseW;
+                      final stagger = widget.data.length <= 1
+                          ? 0.0
+                          : (i / (widget.data.length - 1)) * 0.34;
+                      final incFrac = kPennySpringCurve.transform(
+                        ((t - stagger) / 0.62).clamp(0.0, 1.0),
+                      );
+                      final expFrac = kPennySpringCurve.transform(
+                        ((t - stagger - 0.04) / 0.62).clamp(0.0, 1.0),
+                      );
+                      return BarChartGroupData(
+                        x: i,
+                        barsSpace: 4,
+                        barRods: [
+                          BarChartRodData(
+                            toY: d.income * incFrac,
+                            width: barW,
+                            color: PennyColors.emerald.withValues(
+                                alpha: _touchedIndex == null || isSel ? 1.0 : 0.45),
+                            borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(4)),
+                          ),
+                          BarChartRodData(
+                            toY: d.expenses * expFrac,
+                            width: barW,
+                            color: PennyColors.roseSoft.withValues(
+                                alpha: _touchedIndex == null || isSel ? 1.0 : 0.45),
+                            borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(4)),
+                          ),
+                        ],
+                      );
+                    }),
                   ),
-                ),
-                barGroups: List.generate(widget.data.length, (i) {
-                  final d = widget.data[i];
-                  final isSel = _touchedIndex == i;
-                  final baseW = widget.data.length > 7 ? 7.0 : 12.0;
-                  final barW = isSel ? baseW + 3 : baseW;
-                  return BarChartGroupData(
-                    x: i,
-                    barsSpace: 4,
-                    barRods: [
-                      BarChartRodData(
-                        toY: d.income,
-                        width: barW,
-                        color: PennyColors.emerald
-                            .withValues(alpha: _touchedIndex == null || isSel ? 1.0 : 0.45),
-                        borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(4)),
-                      ),
-                      BarChartRodData(
-                        toY: d.expenses,
-                        width: barW,
-                        color: PennyColors.roseSoft
-                            .withValues(alpha: _touchedIndex == null || isSel ? 1.0 : 0.45),
-                        borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(4)),
-                      ),
-                    ],
-                  );
-                }),
-              ),
+                );
+              },
             ),
           ),
         ],
@@ -666,6 +712,7 @@ class CategoryDonutCard extends StatefulWidget {
   final String currencyCode;
   final String title;
   final String subtitle;
+  final int animTrigger;
 
   const CategoryDonutCard({
     super.key,
@@ -675,15 +722,42 @@ class CategoryDonutCard extends StatefulWidget {
     required this.currencyCode,
     this.title = 'Expense Distribution',
     this.subtitle = 'Spending by category',
+    this.animTrigger = 0,
   });
 
   @override
   State<CategoryDonutCard> createState() => _CategoryDonutCardState();
 }
 
-class _CategoryDonutCardState extends State<CategoryDonutCard> {
+class _CategoryDonutCardState extends State<CategoryDonutCard>
+    with SingleTickerProviderStateMixin {
   final _cardKey = GlobalKey();
   int? _touchedIndex;
+  late final AnimationController _entryCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _entryCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1000),
+    )..forward();
+  }
+
+  @override
+  void didUpdateWidget(covariant CategoryDonutCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.animTrigger != oldWidget.animTrigger) {
+      _touchedIndex = null;
+      _entryCtrl.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _entryCtrl.dispose();
+    super.dispose();
+  }
 
   void _openExpanded(List<CategorySpending> items) {
     if (items.isEmpty) return;
@@ -767,71 +841,103 @@ class _CategoryDonutCardState extends State<CategoryDonutCard> {
           else ...[
             SizedBox(
               height: 174,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  PieChart(
-                    duration: const Duration(milliseconds: 280),
-                    curve: kPennySpringCurve,
-                    PieChartData(
-                      centerSpaceRadius: 50,
-                      sectionsSpace: 3,
-                      pieTouchData: PieTouchData(
-                        touchCallback: (event, response) {
-                          if (event is FlTapUpEvent) {
-                            HapticFeedback.selectionClick();
-                          }
-                          final idx = response?.touchedSection?.touchedSectionIndex;
-                          if (idx != null && idx >= 0 && idx < items.length) {
-                            if (_touchedIndex != idx) {
-                              setState(() => _touchedIndex = idx);
-                            }
-                          }
-                        },
-                      ),
-                      sections: List.generate(items.length, (i) {
-                        final c = items[i];
-                        final isSel = _touchedIndex == i;
-                        return PieChartSectionData(
-                          color: parseColorHex(c.colorHex),
-                          value: c.amount,
-                          radius: isSel ? 34 : 25,
-                          showTitle: false,
-                        );
-                      }),
-                    ),
-                  ),
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
+              child: AnimatedBuilder(
+                animation: _entryCtrl,
+                builder: (context, _) {
+                  final rawT = _entryCtrl.value;
+                  final t = kPennySpringCurve.transform(rawT).clamp(0.0, 1.0);
+                  final sum = items.fold<double>(0, (s, c) => s + c.amount);
+                  final displaySum = sum > 0 ? sum : 1.0;
+                  final remainder = (displaySum * (1.0 - t)).clamp(0.0, displaySum);
+                  final scale = 0.78 + 0.22 * t;
+                  final showRemainder = remainder > displaySum * 0.002;
+                  return Stack(
+                    alignment: Alignment.center,
                     children: [
-                      Text(
-                        activeCat != null
-                            ? activeCat.categoryName.toUpperCase()
-                            : 'TOTAL',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w700,
-                          color: PennyColors.slateMuted,
+                      PieChart(
+                        duration: _entryCtrl.isAnimating
+                            ? Duration.zero
+                            : const Duration(milliseconds: 280),
+                        curve: kPennySpringCurve,
+                        PieChartData(
+                          startDegreeOffset: -90 - (1.0 - t) * 45,
+                          centerSpaceRadius: 50,
+                          sectionsSpace: 3,
+                          pieTouchData: PieTouchData(
+                            touchCallback: (event, response) {
+                              if (event is FlTapUpEvent) {
+                                HapticFeedback.selectionClick();
+                              }
+                              final idx =
+                                  response?.touchedSection?.touchedSectionIndex;
+                              if (idx != null && idx >= 0 && idx < items.length) {
+                                if (_touchedIndex != idx) {
+                                  setState(() => _touchedIndex = idx);
+                                }
+                              }
+                            },
+                          ),
+                          sections: [
+                            ...List.generate(items.length, (i) {
+                              final c = items[i];
+                              final isSel = _touchedIndex == i;
+                              final r = (isSel ? 34.0 : 25.0) * (0.65 + 0.35 * t);
+                              return PieChartSectionData(
+                                color: parseColorHex(c.colorHex),
+                                value: math.max(0.01, c.amount * t),
+                                radius: r,
+                                showTitle: false,
+                              );
+                            }),
+                            if (showRemainder)
+                              PieChartSectionData(
+                                color: Colors.transparent,
+                                value: remainder,
+                                radius: 22,
+                                showTitle: false,
+                              ),
+                          ],
                         ),
                       ),
-                      Text(
-                        formatCompactCurrency(
-                          activeCat?.amount ?? widget.totalExpense,
-                          widget.currencySymbol,
-                        ),
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w900,
-                          color: activeCat != null
-                              ? parseColorHex(activeCat.colorHex)
-                              : (isDark ? Colors.white : PennyColors.lightText),
+                      Opacity(
+                        opacity: rawT.clamp(0.0, 1.0),
+                        child: Transform.scale(
+                          scale: scale,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                activeCat != null
+                                    ? activeCat.categoryName.toUpperCase()
+                                    : 'TOTAL',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: PennyColors.slateMuted,
+                                ),
+                              ),
+                              Text(
+                                formatCompactCurrency(
+                                  (activeCat?.amount ?? widget.totalExpense) * t,
+                                  widget.currencySymbol,
+                                ),
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w900,
+                                  color: activeCat != null
+                                      ? parseColorHex(activeCat.colorHex)
+                                      : (isDark ? Colors.white : PennyColors.lightText),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
-                  ),
-                ],
+                  );
+                },
               ),
             ),
             const SizedBox(height: 12),
@@ -1083,6 +1189,7 @@ class SpendingAreaCard extends StatefulWidget {
   final Color accentColor;
   final String title;
   final String subtitle;
+  final int animTrigger;
 
   const SpendingAreaCard({
     super.key,
@@ -1092,15 +1199,42 @@ class SpendingAreaCard extends StatefulWidget {
     this.accentColor = PennyColors.emerald,
     this.title = 'Monthly Spending Trend',
     this.subtitle = 'Outflow velocity over recent months',
+    this.animTrigger = 0,
   });
 
   @override
   State<SpendingAreaCard> createState() => _SpendingAreaCardState();
 }
 
-class _SpendingAreaCardState extends State<SpendingAreaCard> {
+class _SpendingAreaCardState extends State<SpendingAreaCard>
+    with SingleTickerProviderStateMixin {
   final _cardKey = GlobalKey();
   int? _touchedIndex;
+  late final AnimationController _entryCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _entryCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 980),
+    )..forward();
+  }
+
+  @override
+  void didUpdateWidget(covariant SpendingAreaCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.animTrigger != oldWidget.animTrigger) {
+      _touchedIndex = null;
+      _entryCtrl.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _entryCtrl.dispose();
+    super.dispose();
+  }
 
   void _openExpanded() {
     _openChartInPlace(
@@ -1184,124 +1318,137 @@ class _SpendingAreaCardState extends State<SpendingAreaCard> {
           const SizedBox(height: 18),
           SizedBox(
             height: 190,
-            child: LineChart(
-              duration: const Duration(milliseconds: 280),
-              curve: kPennySpringCurve,
-              LineChartData(
-                minY: 0,
-                maxY: maxVal,
-                gridData: FlGridData(
-                  show: true,
-                  drawVerticalLine: false,
-                  getDrawingHorizontalLine: (_) => FlLine(
-                    color: Colors.grey.withValues(alpha: 0.14),
-                    strokeWidth: 1,
-                    dashArray: [4, 4],
-                  ),
-                ),
-                borderData: FlBorderData(show: false),
-                lineTouchData: LineTouchData(
-                  touchCallback: (event, response) {
-                    if (event is FlTapUpEvent) HapticFeedback.selectionClick();
-                    final spots = response?.lineBarSpots;
-                    if (spots != null && spots.isNotEmpty) {
-                      final idx = spots.first.x.toInt();
-                      if (_touchedIndex != idx) {
-                        setState(() => _touchedIndex = idx);
-                      }
-                    }
-                  },
-                  touchTooltipData: LineTouchTooltipData(
-                    getTooltipColor: (_) =>
-                        isDark ? const Color(0xFF0F172A) : Colors.white,
-                    getTooltipItems: (spots) => spots.map((s) {
-                      final m = widget.data[s.x.toInt()];
-                      return LineTooltipItem(
-                        '${m.label}: ${formatCurrency(s.y, currencyCode: widget.currencyCode, symbol: widget.currencySymbol)}',
-                        TextStyle(
-                          color: widget.accentColor,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 11,
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ),
-                titlesData: FlTitlesData(
-                  topTitles:
-                      const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  rightTitles:
-                      const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  leftTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 44,
-                      getTitlesWidget: (val, _) => Text(
-                        formatCompactCurrency(val, widget.currencySymbol),
-                        style: const TextStyle(
-                            fontSize: 10, color: Color(0xFF94A3B8)),
+            child: AnimatedBuilder(
+              animation: _entryCtrl,
+              builder: (context, _) {
+                final t = _entryCtrl.value;
+                return LineChart(
+                  duration: _entryCtrl.isAnimating
+                      ? Duration.zero
+                      : const Duration(milliseconds: 280),
+                  curve: kPennySpringCurve,
+                  LineChartData(
+                    minY: 0,
+                    maxY: maxVal,
+                    gridData: FlGridData(
+                      show: true,
+                      drawVerticalLine: false,
+                      getDrawingHorizontalLine: (_) => FlLine(
+                        color: Colors.grey.withValues(alpha: 0.14),
+                        strokeWidth: 1,
+                        dashArray: [4, 4],
                       ),
                     ),
-                  ),
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      interval: 1,
-                      getTitlesWidget: (val, _) {
-                        final idx = val.toInt();
-                        if (idx < 0 || idx >= widget.data.length) {
-                          return const SizedBox.shrink();
+                    borderData: FlBorderData(show: false),
+                    lineTouchData: LineTouchData(
+                      touchCallback: (event, response) {
+                        if (event is FlTapUpEvent) HapticFeedback.selectionClick();
+                        final spots = response?.lineBarSpots;
+                        if (spots != null && spots.isNotEmpty) {
+                          final idx = spots.first.x.toInt();
+                          if (_touchedIndex != idx) {
+                            setState(() => _touchedIndex = idx);
+                          }
                         }
-                        if (widget.data.length > 7 && idx % 2 != 0) {
-                          return const SizedBox.shrink();
-                        }
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            widget.data[idx].label,
-                            style: TextStyle(
-                              fontSize: 9.5,
-                              fontWeight: _touchedIndex == idx
-                                  ? FontWeight.w800
-                                  : FontWeight.w500,
-                              color: _touchedIndex == idx
-                                  ? widget.accentColor
-                                  : const Color(0xFF94A3B8),
-                            ),
-                          ),
-                        );
                       },
-                    ),
-                  ),
-                ),
-                lineBarsData: [
-                  LineChartBarData(
-                    isCurved: true,
-                    color: widget.accentColor,
-                    barWidth: 2.8,
-                    dotData: FlDotData(
-                      show: true,
-                      checkToShowDot: (spot, _) =>
-                          _touchedIndex == spot.x.toInt(),
-                    ),
-                    belowBarData: BarAreaData(
-                      show: true,
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          widget.accentColor.withValues(alpha: 0.36),
-                          widget.accentColor.withValues(alpha: 0.0),
-                        ],
+                      touchTooltipData: LineTouchTooltipData(
+                        getTooltipColor: (_) =>
+                            isDark ? const Color(0xFF0F172A) : Colors.white,
+                        getTooltipItems: (spots) => spots.map((s) {
+                          final m = widget.data[s.x.toInt()];
+                          return LineTooltipItem(
+                            '${m.label}: ${formatCurrency(m.expenses, currencyCode: widget.currencyCode, symbol: widget.currencySymbol)}',
+                            TextStyle(
+                              color: widget.accentColor,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 11,
+                            ),
+                          );
+                        }).toList(),
                       ),
                     ),
-                    spots: List.generate(
-                      widget.data.length,
-                      (i) => FlSpot(i.toDouble(), widget.data[i].expenses),
+                    titlesData: FlTitlesData(
+                      topTitles:
+                          const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      rightTitles:
+                          const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      leftTitles: AxisTitles(
+                        sideTitles: SideTitles(
+                          showTitles: true,
+                          reservedSize: 44,
+                          getTitlesWidget: (val, _) => Text(
+                            formatCompactCurrency(val, widget.currencySymbol),
+                            style: const TextStyle(
+                                fontSize: 10, color: Color(0xFF94A3B8)),
+                          ),
+                        ),
+                      ),
+                      bottomTitles: AxisTitles(
+                        sideTitles: SideTitles(
+                          showTitles: true,
+                          interval: 1,
+                          getTitlesWidget: (val, _) {
+                            final idx = val.toInt();
+                            if (idx < 0 || idx >= widget.data.length) {
+                              return const SizedBox.shrink();
+                            }
+                            if (widget.data.length > 7 && idx % 2 != 0) {
+                              return const SizedBox.shrink();
+                            }
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                widget.data[idx].label,
+                                style: TextStyle(
+                                  fontSize: 9.5,
+                                  fontWeight: _touchedIndex == idx
+                                      ? FontWeight.w800
+                                      : FontWeight.w500,
+                                  color: _touchedIndex == idx
+                                      ? widget.accentColor
+                                      : const Color(0xFF94A3B8),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
                     ),
+                    lineBarsData: [
+                      LineChartBarData(
+                        isCurved: true,
+                        color: widget.accentColor,
+                        barWidth: 2.8,
+                        dotData: FlDotData(
+                          show: true,
+                          checkToShowDot: (spot, _) =>
+                              _touchedIndex == spot.x.toInt(),
+                        ),
+                        belowBarData: BarAreaData(
+                          show: true,
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              widget.accentColor.withValues(alpha: 0.36 * t),
+                              widget.accentColor.withValues(alpha: 0.0),
+                            ],
+                          ),
+                        ),
+                        spots: List.generate(widget.data.length, (i) {
+                          final stagger = widget.data.length <= 1
+                              ? 0.0
+                              : (i / (widget.data.length - 1)) * 0.40;
+                          final frac = kPennySpringCurve.transform(
+                            ((t - stagger) / 0.60).clamp(0.0, 1.0),
+                          );
+                          return FlSpot(i.toDouble(), widget.data[i].expenses * frac);
+                        }),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                );
+              },
             ),
           ),
         ],
@@ -1510,21 +1657,49 @@ class NetSavingsBarCard extends StatefulWidget {
   final List<MonthlyChartData> data;
   final String currencyCode;
   final String symbol;
+  final int animTrigger;
 
   const NetSavingsBarCard({
     super.key,
     required this.data,
     required this.currencyCode,
     required this.symbol,
+    this.animTrigger = 0,
   });
 
   @override
   State<NetSavingsBarCard> createState() => _NetSavingsBarCardState();
 }
 
-class _NetSavingsBarCardState extends State<NetSavingsBarCard> {
+class _NetSavingsBarCardState extends State<NetSavingsBarCard>
+    with SingleTickerProviderStateMixin {
   final _cardKey = GlobalKey();
   int? _touchedIndex;
+  late final AnimationController _entryCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _entryCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 950),
+    )..forward();
+  }
+
+  @override
+  void didUpdateWidget(covariant NetSavingsBarCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.animTrigger != oldWidget.animTrigger) {
+      _touchedIndex = null;
+      _entryCtrl.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _entryCtrl.dispose();
+    super.dispose();
+  }
 
   void _openExpanded() {
     _openChartInPlace(
@@ -1606,99 +1781,114 @@ class _NetSavingsBarCardState extends State<NetSavingsBarCard> {
           const SizedBox(height: 18),
           SizedBox(
             height: 190,
-            child: BarChart(
-              duration: const Duration(milliseconds: 280),
-              curve: kPennySpringCurve,
-              BarChartData(
-                minY: minY,
-                maxY: maxY,
-                gridData: FlGridData(
-                  show: true,
-                  drawVerticalLine: false,
-                  getDrawingHorizontalLine: (_) => FlLine(
-                    color: Colors.grey.withValues(alpha: 0.14),
-                    strokeWidth: 1,
-                    dashArray: [4, 4],
-                  ),
-                ),
-                borderData: FlBorderData(show: false),
-                barTouchData: BarTouchData(
-                  touchCallback: (event, response) {
-                    if (event is FlTapUpEvent) HapticFeedback.selectionClick();
-                    final idx = response?.spot?.touchedBarGroupIndex;
-                    if (idx != _touchedIndex) {
-                      setState(() => _touchedIndex = idx);
-                    }
-                  },
-                  touchTooltipData: BarTouchTooltipData(
-                    getTooltipColor: (_) =>
-                        isDark ? const Color(0xFF0F172A) : Colors.white,
-                    getTooltipItem: (group, _, rod, _) {
-                      final m = widget.data[group.x];
-                      return BarTooltipItem(
-                        '${m.label}\n${formatCurrency(m.savings, currencyCode: widget.currencyCode, symbol: widget.symbol)}',
-                        TextStyle(
-                          color: m.savings >= 0 ? PennyColors.teal : PennyColors.rose,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                titlesData: FlTitlesData(
-                  topTitles:
-                      const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  rightTitles:
-                      const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  leftTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 44,
-                      getTitlesWidget: (val, _) => Text(
-                        formatCompactCurrency(val, widget.symbol),
-                        style: const TextStyle(
-                            fontSize: 10, color: Color(0xFF94A3B8)),
+            child: AnimatedBuilder(
+              animation: _entryCtrl,
+              builder: (context, _) {
+                final t = _entryCtrl.value;
+                return BarChart(
+                  duration: _entryCtrl.isAnimating
+                      ? Duration.zero
+                      : const Duration(milliseconds: 280),
+                  curve: kPennySpringCurve,
+                  BarChartData(
+                    minY: minY,
+                    maxY: maxY,
+                    gridData: FlGridData(
+                      show: true,
+                      drawVerticalLine: false,
+                      getDrawingHorizontalLine: (_) => FlLine(
+                        color: Colors.grey.withValues(alpha: 0.14),
+                        strokeWidth: 1,
+                        dashArray: [4, 4],
                       ),
                     ),
-                  ),
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      getTitlesWidget: (val, _) {
-                        final idx = val.toInt();
-                        if (idx < 0 || idx >= widget.data.length || idx % 2 != 0) {
-                          return const SizedBox.shrink();
+                    borderData: FlBorderData(show: false),
+                    barTouchData: BarTouchData(
+                      touchCallback: (event, response) {
+                        if (event is FlTapUpEvent) HapticFeedback.selectionClick();
+                        final idx = response?.spot?.touchedBarGroupIndex;
+                        if (idx != _touchedIndex) {
+                          setState(() => _touchedIndex = idx);
                         }
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            widget.data[idx].label,
-                            style: const TextStyle(
-                                fontSize: 9.5, color: Color(0xFF94A3B8)),
-                          ),
-                        );
                       },
-                    ),
-                  ),
-                ),
-                barGroups: List.generate(widget.data.length, (i) {
-                  final val = widget.data[i].savings;
-                  final isSel = _touchedIndex == i;
-                  return BarChartGroupData(
-                    x: i,
-                    barRods: [
-                      BarChartRodData(
-                        toY: val,
-                        width: isSel ? 13 : 10,
-                        color: (val >= 0 ? PennyColors.teal : PennyColors.roseSoft)
-                            .withValues(alpha: _touchedIndex == null || isSel ? 1.0 : 0.45),
-                        borderRadius: BorderRadius.circular(4),
+                      touchTooltipData: BarTouchTooltipData(
+                        getTooltipColor: (_) =>
+                            isDark ? const Color(0xFF0F172A) : Colors.white,
+                        getTooltipItem: (group, _, rod, _) {
+                          final m = widget.data[group.x];
+                          return BarTooltipItem(
+                            '${m.label}\n${formatCurrency(m.savings, currencyCode: widget.currencyCode, symbol: widget.symbol)}',
+                            TextStyle(
+                              color: m.savings >= 0 ? PennyColors.teal : PennyColors.rose,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          );
+                        },
                       ),
-                    ],
-                  );
-                }),
-              ),
+                    ),
+                    titlesData: FlTitlesData(
+                      topTitles:
+                          const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      rightTitles:
+                          const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      leftTitles: AxisTitles(
+                        sideTitles: SideTitles(
+                          showTitles: true,
+                          reservedSize: 44,
+                          getTitlesWidget: (val, _) => Text(
+                            formatCompactCurrency(val, widget.symbol),
+                            style: const TextStyle(
+                                fontSize: 10, color: Color(0xFF94A3B8)),
+                          ),
+                        ),
+                      ),
+                      bottomTitles: AxisTitles(
+                        sideTitles: SideTitles(
+                          showTitles: true,
+                          getTitlesWidget: (val, _) {
+                            final idx = val.toInt();
+                            if (idx < 0 || idx >= widget.data.length || idx % 2 != 0) {
+                              return const SizedBox.shrink();
+                            }
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                widget.data[idx].label,
+                                style: const TextStyle(
+                                    fontSize: 9.5, color: Color(0xFF94A3B8)),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                    barGroups: List.generate(widget.data.length, (i) {
+                      final val = widget.data[i].savings;
+                      final isSel = _touchedIndex == i;
+                      final stagger = widget.data.length <= 1
+                          ? 0.0
+                          : (i / (widget.data.length - 1)) * 0.36;
+                      final frac = kPennySpringCurve.transform(
+                        ((t - stagger) / 0.62).clamp(0.0, 1.0),
+                      );
+                      return BarChartGroupData(
+                        x: i,
+                        barRods: [
+                          BarChartRodData(
+                            toY: val * frac,
+                            width: isSel ? 13 : 10,
+                            color: (val >= 0 ? PennyColors.teal : PennyColors.roseSoft)
+                                .withValues(
+                                    alpha: _touchedIndex == null || isSel ? 1.0 : 0.45),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ],
+                      );
+                    }),
+                  ),
+                );
+              },
             ),
           ),
         ],

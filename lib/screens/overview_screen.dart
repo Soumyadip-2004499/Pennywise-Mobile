@@ -9,6 +9,7 @@ import '../theme/liquid_glass.dart';
 import '../widgets/charts_widgets.dart';
 
 class OverviewScreen extends StatelessWidget {
+  final int visitTick;
   final VoidCallback onOpenTransactions;
   final VoidCallback onOpenBudgets;
   final VoidCallback onOpenAnalytics;
@@ -16,6 +17,7 @@ class OverviewScreen extends StatelessWidget {
 
   const OverviewScreen({
     super.key,
+    this.visitTick = 0,
     required this.onOpenTransactions,
     required this.onOpenBudgets,
     required this.onOpenAnalytics,
@@ -46,11 +48,11 @@ class OverviewScreen extends StatelessWidget {
       onRefresh: () => state.forceSyncToSupabase().then((_) {}),
       child: ListView(
         padding: EdgeInsets.fromLTRB(
-        14,
-        14,
-        14,
-        MediaQuery.paddingOf(context).bottom + 108,
-      ),
+          14,
+          14,
+          14,
+          MediaQuery.paddingOf(context).bottom + 12,
+        ),
         physics: const BouncingScrollPhysics(
           parent: AlwaysScrollableScrollPhysics(),
         ),
@@ -134,25 +136,6 @@ class OverviewScreen extends StatelessWidget {
                       ],
                     ),
                   ],
-                ),
-              ),
-              BouncyTapWrapper(
-                onTap: state.replayIntro,
-                child: LiquidGlassPill(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  borderRadius: BorderRadius.circular(12),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.refresh_rounded,
-                          size: 14, color: PennyColors.emerald),
-                      SizedBox(width: 4),
-                      Text(
-                        'Intro',
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
-                      ),
-                    ],
-                  ),
                 ),
               ),
             ],
@@ -365,6 +348,7 @@ class OverviewScreen extends StatelessWidget {
           data: monthly6,
           currencySymbol: sym,
           currencyCode: code,
+          animTrigger: visitTick,
         ),
         const SizedBox(height: 14),
         CategoryDonutCard(
@@ -372,12 +356,14 @@ class OverviewScreen extends StatelessWidget {
           totalExpense: summary.totalExpenses,
           currencySymbol: sym,
           currencyCode: code,
+          animTrigger: visitTick,
         ),
         const SizedBox(height: 14),
         SpendingAreaCard(
           data: monthly6,
           currencySymbol: sym,
           currencyCode: code,
+          animTrigger: visitTick,
         ),
         const SizedBox(height: 14),
 
@@ -628,11 +614,11 @@ class OverviewScreen extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 10),
 
         // Copyright Footer
         const Padding(
-          padding: EdgeInsets.only(top: 6, bottom: 10),
+          padding: EdgeInsets.only(top: 2, bottom: 0),
           child: Center(
             child: Text(
               '© 2026 PennyWise. All rights reserved. Owned by Soumyadip & Kavya',

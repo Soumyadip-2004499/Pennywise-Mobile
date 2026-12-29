@@ -140,7 +140,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         14,
         14,
         14,
-        MediaQuery.paddingOf(context).bottom + 108,
+        MediaQuery.paddingOf(context).bottom + 12,
       ),
       physics: const BouncingScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),

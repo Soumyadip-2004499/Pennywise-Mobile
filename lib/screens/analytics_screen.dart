@@ -8,7 +8,8 @@ import '../theme/liquid_glass.dart';
 import '../widgets/charts_widgets.dart';
 
 class AnalyticsScreen extends StatelessWidget {
-  const AnalyticsScreen({super.key});
+  final int visitTick;
+  const AnalyticsScreen({super.key, this.visitTick = 0});
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +37,7 @@ class AnalyticsScreen extends StatelessWidget {
         14,
         14,
         14,
-        MediaQuery.paddingOf(context).bottom + 108,
+        MediaQuery.paddingOf(context).bottom + 18,
       ),
         physics: const BouncingScrollPhysics(
           parent: AlwaysScrollableScrollPhysics(),
@@ -45,7 +46,10 @@ class AnalyticsScreen extends StatelessWidget {
         // 3 Top Analytics Metrics
         _AnalyticMetricCard(
           label: 'AVERAGE MONTHLY OUTFLOW (12M)',
-          value: formatCurrency(avgOutflow, currencyCode: code, symbol: sym),
+          value: avgOutflow,
+          currencyCode: code,
+          currencySymbol: sym,
+          visitTick: visitTick,
           subtitle: 'Based on past 12 months',
           icon: Icons.south_west_rounded,
           color: PennyColors.rose,
@@ -56,7 +60,10 @@ class AnalyticsScreen extends StatelessWidget {
             Expanded(
               child: _AnalyticMetricCard(
                 label: 'AVG INFLOW',
-                value: formatCurrency(avgInflow, currencyCode: code, symbol: sym),
+                value: avgInflow,
+                currencyCode: code,
+                currencySymbol: sym,
+                visitTick: visitTick,
                 subtitle: 'Monthly average',
                 icon: Icons.north_east_rounded,
                 color: PennyColors.emerald,
@@ -66,8 +73,10 @@ class AnalyticsScreen extends StatelessWidget {
             Expanded(
               child: _AnalyticMetricCard(
                 label: 'ANNUALIZED SAVINGS',
-                value: formatCurrency(annualPotential,
-                    currencyCode: code, symbol: sym),
+                value: annualPotential,
+                currencyCode: code,
+                currencySymbol: sym,
+                visitTick: visitTick,
                 subtitle: '12x projection',
                 icon: Icons.savings_rounded,
                 color: PennyColors.teal,
@@ -84,6 +93,7 @@ class AnalyticsScreen extends StatelessWidget {
           currencyCode: code,
           title: 'Income vs Expenses History',
           subtitle: '12-month side-by-side cashflow',
+          animTrigger: visitTick,
         ),
         const SizedBox(height: 14),
 
@@ -95,6 +105,7 @@ class AnalyticsScreen extends StatelessWidget {
           accentColor: PennyColors.blue,
           title: 'Spending Velocity & Trends',
           subtitle: 'Total expense fluctuation over 12 months',
+          animTrigger: visitTick,
         ),
         const SizedBox(height: 14),
 
@@ -106,6 +117,7 @@ class AnalyticsScreen extends StatelessWidget {
           currencyCode: code,
           title: 'Category Expense Share',
           subtitle: 'Proportional breakdown of active period',
+          animTrigger: visitTick,
         ),
         const SizedBox(height: 14),
 
@@ -114,6 +126,7 @@ class AnalyticsScreen extends StatelessWidget {
           data: trend12,
           currencyCode: code,
           symbol: sym,
+          animTrigger: visitTick,
         ),
         const SizedBox(height: 14),
 
@@ -188,13 +201,22 @@ class AnalyticsScreen extends StatelessWidget {
                         const SizedBox(height: 6),
                         ClipRRect(
                           borderRadius: BorderRadius.circular(999),
-                          child: LinearProgressIndicator(
-                            value: (c.percentage / 100).clamp(0.0, 1.0),
-                            minHeight: 7,
-                            backgroundColor: isDark
-                                ? Colors.white.withValues(alpha: 0.10)
-                                : const Color(0xFFE2E8F0),
-                            valueColor: AlwaysStoppedAnimation<Color>(col),
+                          child: TweenAnimationBuilder<double>(
+                            key: ValueKey('an_bar_${visitTick}_${c.categoryId}'),
+                            tween: Tween<double>(
+                              begin: 0.0,
+                              end: (c.percentage / 100).clamp(0.0, 1.0),
+                            ),
+                            duration: const Duration(milliseconds: 900),
+                            curve: kPennySpringCurve,
+                            builder: (context, animPct, _) => LinearProgressIndicator(
+                              value: animPct,
+                              minHeight: 7,
+                              backgroundColor: isDark
+                                  ? Colors.white.withValues(alpha: 0.10)
+                                  : const Color(0xFFE2E8F0),
+                              valueColor: AlwaysStoppedAnimation<Color>(col),
+                            ),
                           ),
                         ),
                       ],
@@ -212,7 +234,10 @@ class AnalyticsScreen extends StatelessWidget {
 
 class _AnalyticMetricCard extends StatelessWidget {
   final String label;
-  final String value;
+  final double value;
+  final String currencyCode;
+  final String currencySymbol;
+  final int visitTick;
   final String subtitle;
   final IconData icon;
   final Color color;
@@ -220,6 +245,9 @@ class _AnalyticMetricCard extends StatelessWidget {
   const _AnalyticMetricCard({
     required this.label,
     required this.value,
+    required this.currencyCode,
+    required this.currencySymbol,
+    required this.visitTick,
     required this.subtitle,
     required this.icon,
     required this.color,
@@ -252,14 +280,24 @@ class _AnalyticMetricCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              value,
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w900,
-                color: isDark ? Colors.white : PennyColors.lightText,
+          TweenAnimationBuilder<double>(
+            key: ValueKey('an_metric_${visitTick}_$label'),
+            tween: Tween<double>(begin: 0, end: value),
+            duration: const Duration(milliseconds: 780),
+            curve: kPennySpringCurve,
+            builder: (context, animVal, _) => FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                formatCurrency(
+                  animVal,
+                  currencyCode: currencyCode,
+                  symbol: currencySymbol,
+                ),
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w900,
+                  color: isDark ? Colors.white : PennyColors.lightText,
+                ),
               ),
             ),
           ),

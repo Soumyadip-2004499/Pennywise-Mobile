@@ -27,6 +27,8 @@ class _MainScaffoldState extends State<MainScaffold>
   // Operational tabs: 0=Overview, 1=Transactions, 2=Budgets, 3=Analytics, 4=Categories, 5=Settings
   int _activeIndex = 0;
   int? _prevIndex;
+  int _overviewVisit = 0;
+  int _analyticsVisit = 0;
   bool _slideForward = true;
   bool _sidebarCollapsed = false;
 
@@ -86,6 +88,8 @@ class _MainScaffoldState extends State<MainScaffold>
       _slideForward = index >= _activeIndex;
       _prevIndex = _activeIndex;
       _activeIndex = index;
+      if (index == 0) _overviewVisit++;
+      if (index == 3) _analyticsVisit++;
     });
     _tabCtrl.forward(from: 0);
   }
@@ -260,6 +264,7 @@ class _MainScaffoldState extends State<MainScaffold>
   Widget _buildOriginTransitionBody() {
     final screens = <Widget>[
       OverviewScreen(
+        visitTick: _overviewVisit,
         onOpenTransactions: () => _navigateTo(1),
         onOpenBudgets: () => _navigateTo(2),
         onOpenAnalytics: () => _navigateTo(3),
@@ -270,7 +275,7 @@ class _MainScaffoldState extends State<MainScaffold>
         onAddTransaction: () => _openAddTransaction(),
       ),
       const BudgetsScreen(),
-      const AnalyticsScreen(),
+      AnalyticsScreen(visitTick: _analyticsVisit),
       const CategoriesScreen(),
       const SettingsScreen(),
     ];
